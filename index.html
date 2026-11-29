@@ -27,7 +27,8 @@
   --danger:#ef4444;
 }
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
-html,body{background:var(--bg);color:var(--text);min-height:100%;overflow-x:hidden;user-select:none}
+html,body{background:var(--bg);color:var(--text);min-height:100%;overflow-x:hidden;user-select:none;-webkit-user-select:none}
+input,textarea,select{user-select:text;-webkit-user-select:text}
 body{padding:calc(10px + env(safe-area-inset-top)) 14px calc(135px + env(safe-area-inset-bottom)) 14px;max-width:600px;margin:0 auto}
 
 /* HEADER */
@@ -940,7 +941,21 @@ body{padding:calc(10px + env(safe-area-inset-top)) 14px calc(135px + env(safe-ar
 </nav>
 
 <script>
-const APP_VERSION = 'v3.6.0';
+const APP_VERSION = 'v3.7.1';
+/* Seguridad: escapar texto antes de meterlo en innerHTML */
+function esc(v){
+  return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function encFile(f){ return encodeURIComponent(f).replace(/'/g,'%27'); }
+function safeParse(key, fallback){
+  try{ const v = JSON.parse(localStorage.getItem(key)); return (v === null || v === undefined) ? fallback : v; }
+  catch(e){ return fallback; }
+}
+function cleanId(id){ return String(id).replace(/[^A-Za-z0-9_-]/g,'_'); }
+function sanitizeExercises(list){
+  if(!Array.isArray(list)) return null;
+  return list.filter(e => e && e.id != null && e.name != null).map(e => ({ ...e, id: cleanId(e.id), name: String(e.name), sub: String(e.sub || ''), cat: String(e.cat || '') }));
+}
 const DB_KEY = 'gymtony_pro_v2';
 const EX_KEY = 'gymtony_exercises_v3';
 const CFG_KEY = 'gymtony_cfg_v2';
@@ -1086,7 +1101,7 @@ const SUB_MAP = {
 
 const PLAN_KEY = 'gymtony_today_plan_v2';
 const CARDIO_KEY = 'gymtony_cardio_v1';
-let exercises = JSON.parse(localStorage.getItem(EX_KEY) || 'null') || DEFAULT_EXERCISES;
+let exercises = sanitizeExercises(safeParse(EX_KEY, null)) || DEFAULT_EXERCISES;
 (function ensureCardioExercises(){
   const defaultsCardio = [
     {id:'cardio_eliptica',cat:'cardio',sub:'Aeróbico',name:'Elíptica',file:'ELIPTICA CARDIO.gif',customMedia:false,dirtyMedia:false},
@@ -1103,15 +1118,17 @@ let exercises = JSON.parse(localStorage.getItem(EX_KEY) || 'null') || DEFAULT_EX
   });
   if(changed) localStorage.setItem(EX_KEY, JSON.stringify(exercises));
 })();
-let logs = JSON.parse(localStorage.getItem(DB_KEY) || '{}');
-let cfg = JSON.parse(localStorage.getItem(CFG_KEY) || '{"rest":90}');
-let groupRoutines = JSON.parse(localStorage.getItem(PLAN_KEY) || '{"activeGroup":"pecho","groups":{"pecho":[],"pierna":[],"espalda":[],"cardio":[]}}');
+let logs = safeParse(DB_KEY, {});
+if(!logs || typeof logs !== 'object' || Array.isArray(logs)) logs = {};
+let cfg = safeParse(CFG_KEY, {rest:90});
+if(!cfg || !Number.isFinite(+cfg.rest) || +cfg.rest <= 0) cfg = {rest:90};
+let groupRoutines = safeParse(PLAN_KEY, {"activeGroup":"pecho","groups":{"pecho":[],"pierna":[],"espalda":[],"cardio":[]}});
 if(!groupRoutines || !groupRoutines.groups){
   groupRoutines = { activeGroup: 'pecho', groups: { pecho: [], pierna: [], espalda: [], cardio: [] } };
 }
 if(!groupRoutines.groups.cardio) groupRoutines.groups.cardio = [];
-let cardioLogs = JSON.parse(localStorage.getItem(CARDIO_KEY) || '[]');
-let ghCfg = JSON.parse(localStorage.getItem(GH_KEY) || '{"owner":"jstony2000","repo":"GYMTONY","branch":"main","token":"","auto":true}');
+let cardioLogs = safeParse(CARDIO_KEY, []);
+let ghCfg = safeParse(GH_KEY, {"owner":"jstony2000","repo":"GYMTONY","branch":"main","token":"","auto":true});
 let localUpdatedAt = parseInt(localStorage.getItem(TS_KEY) || '0', 10);
 let isSyncing = false;
 
@@ -1344,7 +1361,7 @@ async function renderVideosLibrary(keepLimit){
   tabsBox.innerHTML = subs.map(s => {
     const cnt = s === 'Todos' ? allEntries.length : (VIDEOS_CATALOG[s] || []).length;
     const lbl = s === 'Todos' ? `Todos (${cnt})` : `${VIDEO_SUBFOLDER_META[s]?.label || s} (${cnt})`;
-    return `<button type="button" class="vid-sub-pill ${activeVideoSub===s?'active':''}" onclick="selectVideoSubfolder('${s.replace(/'/g, "\'")}')">${lbl}</button>`;
+    return `<button type="button" class="vid-sub-pill ${activeVideoSub===s?'active':''}" onclick="selectVideoSubfolder('${s.replace(/'/g, "\\'")}')">${lbl}</button>`;
   }).join('');
 
   const meta = VIDEO_SUBFOLDER_META[activeVideoSub];
@@ -1383,9 +1400,9 @@ async function renderVideosLibrary(keepLimit){
   const visibleSlice = filteredAll.slice(0, vidPageLimit);
   let cardsHtml = visibleSlice.map(item => {
     const vidUrl = `./${item.relPath.split('/').map(p=>encodeURIComponent(p)).join('/')}`;
-    const safeRel = item.relPath.replace(/'/g, "\'");
-    const safeName = item.name.replace(/'/g, "\'");
-    const safeSub = item.sub.replace(/'/g, "\'");
+    const safeRel = item.relPath.replace(/'/g, "\\'");
+    const safeName = item.name.replace(/'/g, "\\'");
+    const safeSub = item.sub.replace(/'/g, "\\'");
 
     let controlsHtml = '';
     if(libraryPickerTargetCat){
@@ -1412,8 +1429,8 @@ async function renderVideosLibrary(keepLimit){
     return `<div class="ex-card" style="align-items:flex-start" onclick="openVideoPreview('${safeRel}', '${safeName}', '${safeSub}')">
       <video class="ex-thumb lazy-vid" data-src="${vidUrl}" muted loop playsinline preload="none" style="object-fit:cover;background:#090d16"></video>
       <div class="ex-meta">
-        <div class="ex-name">${item.name}</div>
-        <div class="ex-last">Subcarpeta: ${item.sub}</div>
+        <div class="ex-name">${esc(item.name)}</div>
+        <div class="ex-last">Subcarpeta: ${esc(item.sub)}</div>
         ${controlsHtml}
       </div>
     </div>`;
@@ -1934,14 +1951,14 @@ function renderExList(){
     const lastTxt = last ? `${last.date.slice(5)} · ${last.sets.map(s=>`${s.w}kg×${s.r}`).join(' | ')}` : 'Sin registros previos';
     const thumbHtml = isVideoFile(ex.file)
       ? `<video class="ex-thumb" src="${getExImgSrc(ex)}" muted loop playsinline preload="metadata" style="object-fit:cover;background:#090d16"></video>`
-      : `<img class="ex-thumb" src="${getExImgSrc(ex)}" onerror="imgFallback(this,'${ex.file?encodeURIComponent(ex.file):''}')" loading="lazy" alt="">`;
+      : `<img class="ex-thumb" src="${getExImgSrc(ex)}" onerror="imgFallback(this,'${ex.file?encFile(ex.file):''}')" loading="lazy" alt="">`;
     return `<div class="ex-card ${doneToday?'done-today':''} ${inPlan?'in-today-plan':''}" data-exid="${ex.id}" onclick="openExercise('${ex.id}')">
       ${thumbHtml}
       <div class="ex-meta">
-        <div class="ex-name">${ex.name}</div>
+        <div class="ex-name">${esc(ex.name)}</div>
         <div class="ex-last">${lastTxt}</div>
         <div class="ex-tags">
-          <span class="tag-sub">${ex.sub}</span>
+          <span class="tag-sub">${esc(ex.sub)}</span>
           ${inPlan?'<span class="tag-sub" style="background:rgba(220,38,38,.28);color:#fecaca">HOY</span>':''}
           ${hist.length>0?`<span class="tag-freq">${hist.length}× hecho</span>`:''}
           ${pr>0?`<span class="tag-pr">PR ${pr} kg</span>`:''}
@@ -2029,7 +2046,7 @@ function backToList(fromPop){
   hideAllViews();
   if(currentEx && currentEx.cat === 'cardio'){
     document.getElementById('view-cardio').classList.remove('hidden');
-    ['nav-home','nav-today','nav-cardio','nav-progress','nav-settings'].forEach(id=>document.getElementById(id).classList.remove('active'));
+    ['nav-home','nav-today','nav-cardio','nav-videos','nav-progress','nav-settings'].forEach(id=>document.getElementById(id).classList.remove('active'));
     document.getElementById('nav-cardio').classList.add('active');
     renderCardioView();
     return;
@@ -2096,7 +2113,7 @@ const FS_ZOOMS = [
   { val: 1,   label: 'Zoom: Original' }
 ];
 const MEDIA_PREFS_KEY = 'gymtony_media_prefs_v1';
-let mediaPrefs = JSON.parse(localStorage.getItem(MEDIA_PREFS_KEY) || '{}');
+let mediaPrefs = safeParse(MEDIA_PREFS_KEY, {});
 let fsProfileIdx = 0;
 let fsZoomIdx = 0;
 
@@ -2373,10 +2390,10 @@ function renderHistory(hist){
     return `
     <div class="hist-item">
       <div class="hist-top">
-        <span style="color:${h.mins?'#fbbf24':'#60a5fa'};font-weight:800">${h.date}</span>
+        <span style="color:${h.mins?'#fbbf24':'#60a5fa'};font-weight:800">${esc(h.date)}</span>
         <span style="font-weight:800">${summary}</span>
       </div>
-      ${h.note?`<div class="hist-note">${h.note}</div>`:''}
+      ${h.note?`<div class="hist-note">${esc(h.note)}</div>`:''}
     </div>`;
   }).join('');
 }
@@ -2462,8 +2479,8 @@ function renderTodayPlanCard(){
     const done = (logs[id]||[]).some(h=>h.date===t);
     return `<div class="plan-item ${done?'done-item':''}">
       <div class="plan-item-main" onclick="openExercise('${ex.id}')">
-        <div><span class="plan-item-num">${idx+1}.</span><span class="plan-item-name">${ex.name}</span></div>
-        <div class="plan-item-meta">${ex.sub}${done?' · Completado hoy ✓':''}</div>
+        <div><span class="plan-item-num">${idx+1}.</span><span class="plan-item-name">${esc(ex.name)}</span></div>
+        <div class="plan-item-meta">${esc(ex.sub)}${done?' · Completado hoy ✓':''}</div>
       </div>
       <div class="plan-item-actions">
         <button class="plan-mini-btn" title="Subir" onclick="movePlanItem(${idx},-1)">↑</button>
@@ -2562,7 +2579,7 @@ function renderPlanSelectedList(){
     return `<div class="plan-item">
       <div class="plan-item-main">
         <span class="plan-item-num">${idx+1}.</span>
-        <span class="plan-item-name">${ex.name}</span>
+        <span class="plan-item-name">${esc(ex.name)}</span>
       </div>
       <div class="plan-item-actions">
         <button class="plan-mini-btn" onclick="movePlanItem(${idx},-1);renderPlanSelectedList()">↑</button>
@@ -2592,8 +2609,8 @@ function renderPlanPicker(){
     const added = ids.includes(ex.id);
     return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 4px;border-bottom:1px solid rgba(255,255,255,.06)">
       <div style="min-width:0;flex:1">
-        <div style="font-size:.82rem;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${ex.name}</div>
-        <div style="font-size:.68rem;color:var(--muted)">${ex.sub}</div>
+        <div style="font-size:.82rem;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(ex.name)}</div>
+        <div style="font-size:.68rem;color:var(--muted)">${esc(ex.sub)}</div>
       </div>
       <button class="t-btn ${added?'sel':''}" style="padding:6px 10px;font-size:.74rem;flex-shrink:0" onclick="addExToTodayPlan('${ex.id}')">${added?'En lista ✓':'+ Añadir'}</button>
     </div>`;
@@ -2626,13 +2643,16 @@ function renderCardioView(){
     const lastTxt = last
       ? `${last.date.slice(5)} · ${last.mins ? `${last.mins} min · ${last.intensity || 'Moderada'}` : 'Registrado'}`
       : 'Toca para configurar tiempo e intensidad';
+    const cThumb = isVideoFile(ex.file)
+      ? `<video class="ex-thumb" src="${getExImgSrc(ex)}" muted loop playsinline preload="metadata" style="object-fit:cover;background:#090d16"></video>`
+      : `<img class="ex-thumb" src="${getExImgSrc(ex)}" onerror="imgFallback(this,'${ex.file?encFile(ex.file):''}')" loading="lazy" alt="">`;
     return `<div class="ex-card ${doneToday?'done-today':''} ${inPlan?'in-today-plan':''}" data-exid="${ex.id}" onclick="openExercise('${ex.id}')">
-      <img class="ex-thumb" src="${getExImgSrc(ex)}" onerror="imgFallback(this,'${ex.file?encodeURIComponent(ex.file):''}')" loading="lazy" alt="">
+      ${cThumb}
       <div class="ex-meta">
-        <div class="ex-name">${ex.name}</div>
+        <div class="ex-name">${esc(ex.name)}</div>
         <div class="ex-last" style="color:#fbbf24">${lastTxt}</div>
         <div class="ex-tags">
-          <span class="tag-sub">${ex.sub}</span>
+          <span class="tag-sub">${esc(ex.sub)}</span>
           ${inPlan?'<span class="tag-sub" style="background:rgba(220,38,38,.28);color:#fecaca">HOY</span>':''}
           ${hist.length>0?`<span class="tag-freq">${hist.length}× hecho</span>`:''}
         </div>
@@ -2819,13 +2839,13 @@ function renderGlobalProgress(){
 
   const box = document.getElementById('global-history');
   if(!flat.length){
-    box.innerHTML = `<div style="color:var(--muted);font-size:.82rem">Sin entrenamientos registrados en ${meta.label}.</div>`;
+    box.innerHTML = `<div style="color:var(--muted);font-size:.82rem">Sin entrenamientos registrados en ${esc(meta.label)}.</div>`;
     return;
   }
   box.innerHTML = flat.slice(0,25).map(item => `
     <div class="hist-item">
       <div class="hist-top">
-        <span style="font-weight:800;color:#fff">${item.name}</span>
+        <span style="font-weight:800;color:#fff">${esc(item.name)}</span>
         <span style="color:var(--muted);font-size:.75rem">${item.date}</span>
       </div>
       <div style="color:#60a5fa;font-weight:700;font-size:.8rem">${item.sets.map(s=>`${s.w}kg×${s.r}`).join(' · ')}</div>
@@ -2866,9 +2886,10 @@ function startTimer(sec){
   const disp = document.getElementById('timer-display');
   bar.classList.add('running');
   disp.textContent = fmtTime(timeLeft);
+  const endAt = Date.now() + sec*1000;
   timerInt = setInterval(()=>{
-    timeLeft--;
-    disp.textContent = fmtTime(Math.max(0,timeLeft));
+    timeLeft = Math.max(0, Math.ceil((endAt - Date.now())/1000));
+    disp.textContent = fmtTime(timeLeft);
     if(timeLeft<=0){
       clearInterval(timerInt);
       bar.classList.remove('running');
@@ -2886,7 +2907,7 @@ function stopTimer(){
 /* BACKUP COMPLETO */
 async function exportBackup(){
   const media = await getAllCustomMedia();
-  const payload = { version: 3, logs, exercises, media };
+  const payload = { version: 4, logs, exercises, media, cfg, groupRoutines, cardioLogs, mediaPrefs };
   const blob = new Blob([JSON.stringify(payload)],{type:'application/json'});
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -2900,6 +2921,8 @@ function importBackup(ev){
   reader.onload = async e=>{
     try{
       const data = JSON.parse(e.target.result);
+      if(!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('formato');
+      if(!confirm('Esto sustituirá tus registros actuales por los de la copia. ¿Continuar?')) return;
       if(data.logs){
         logs = data.logs;
         localStorage.setItem(DB_KEY, JSON.stringify(logs));
@@ -2907,16 +2930,17 @@ function importBackup(ev){
         logs = data;
         localStorage.setItem(DB_KEY, JSON.stringify(logs));
       }
-      if(data.exercises){
-        exercises = data.exercises;
-        saveExercises();
-      }
+      { const ex2 = sanitizeExercises(data.exercises); if(ex2){ exercises = ex2; saveExercises(); } }
       if(data.media){
         for(const [k,v] of Object.entries(data.media)){
           await saveCustomMedia(k, v);
         }
       }
+      if(data.cfg && Number.isFinite(+data.cfg.rest)){ cfg = data.cfg; localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); }
+      if(data.groupRoutines && data.groupRoutines.groups){ groupRoutines = data.groupRoutines; localStorage.setItem(PLAN_KEY, JSON.stringify(groupRoutines)); }
+      if(Array.isArray(data.cardioLogs)){ cardioLogs = data.cardioLogs; localStorage.setItem(CARDIO_KEY, JSON.stringify(cardioLogs)); }
       updateBadges();
+      touchLocalAndSync();
       showToast('Copia restaurada ✓');
     }catch(err){ showToast('Archivo JSON inválido'); }
   };
@@ -3068,11 +3092,14 @@ async function ghPutFile(path, base64Content, message){
   return await res.json();
 }
 
+let pushDebounce = null;
 function touchLocalAndSync(){
   localUpdatedAt = Date.now();
   localStorage.setItem(TS_KEY, String(localUpdatedAt));
   if(ghCfg.token && ghCfg.auto){
-    pushToGitHub(false);
+    setSyncStatus('pending', 'Pendiente de subir');
+    clearTimeout(pushDebounce);
+    pushDebounce = setTimeout(() => pushToGitHub(false), 4000);
   } else {
     setSyncStatus('pending', 'Pendiente de subir');
   }
@@ -3083,7 +3110,7 @@ async function pushToGitHub(manual){
     if(manual) showToast('Configura tu Token de GitHub primero');
     return;
   }
-  if(isSyncing) return;
+  if(isSyncing){ clearTimeout(pushDebounce); pushDebounce = setTimeout(() => pushToGitHub(manual), 3000); return; }
   isSyncing = true;
   setSyncStatus('syncing', 'Subiendo...');
   try{
@@ -3092,9 +3119,10 @@ async function pushToGitHub(manual){
       if(ex.dirtyMedia && ex.customMedia){
         const dataUrl = await getCustomMedia(ex.id);
         if(dataUrl && dataUrl.includes('base64,')){
-          const mimeMatch = dataUrl.match(/^data:image\/([a-zA-Z0-9+]+);base64,/);
+          const mimeMatch = dataUrl.match(/^data:(?:image|video)\/([a-zA-Z0-9+.-]+);base64,/);
           let ext = mimeMatch ? mimeMatch[1].toLowerCase() : 'gif';
-          if(ext === 'jpeg') ext = 'jpg';
+          ext = ({jpeg:'jpg','svg+xml':'svg',quicktime:'mp4','x-m4v':'mp4'})[ext] || ext;
+          ext = ext.replace(/[^a-z0-9]/g,'') || 'gif';
           const rawB64 = dataUrl.split('base64,')[1];
           const fname = `custom_${ex.id}.${ext}`;
           await ghPutFile('ejercicios/' + fname, rawB64, 'GymTony media: ' + ex.name);
@@ -3129,16 +3157,27 @@ async function pullFromGitHub(manual){
   setSyncStatus('syncing', 'Bajando...');
   try{
     const file = await ghGetFile('gymtony_data.json');
-    if(!file || !file.content){
+    if(!file || (!file.content && !file.sha)){
       setSyncStatus('ok', 'Sin datos nube');
       if(manual) showToast('No hay archivo en GitHub aún. Pulsa Subir primero.');
       return;
     }
-    const remote = JSON.parse(base64ToUtf8(file.content));
+    let b64 = file.content;
+    if(!b64 && file.sha){
+      // Archivos de más de 1 MB: la API "contents" no devuelve el contenido, se usa la API de blobs
+      const br = await fetch(`https://api.github.com/repos/${ghCfg.owner}/${ghCfg.repo}/git/blobs/${file.sha}`, { headers: ghHeaders(), cache: 'no-store' });
+      if(!br.ok) throw new Error('HTTP ' + br.status);
+      b64 = (await br.json()).content;
+    }
+    const remote = JSON.parse(base64ToUtf8(b64));
     const remoteTs = remote.updatedAt || 0;
+    if(manual && remoteTs < localUpdatedAt && !confirm('Los datos de GitHub son más antiguos que los de este móvil. ¿Sustituir los datos locales por los de GitHub?')){
+      setSyncStatus('ok', 'Cancelado');
+      return;
+    }
     if(manual || remoteTs > localUpdatedAt){
-      if(remote.logs){ logs = remote.logs; localStorage.setItem(DB_KEY, JSON.stringify(logs)); }
-      if(remote.exercises){ exercises = remote.exercises; saveExercises(); }
+      if(remote.logs && typeof remote.logs === 'object'){ logs = remote.logs; localStorage.setItem(DB_KEY, JSON.stringify(logs)); }
+      { const ex2 = sanitizeExercises(remote.exercises); if(ex2){ exercises = ex2; saveExercises(); } }
       if(remote.cfg){ cfg = remote.cfg; localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); }
       if(remote.groupRoutines && remote.groupRoutines.groups){ groupRoutines = remote.groupRoutines; localStorage.setItem(PLAN_KEY, JSON.stringify(groupRoutines)); renderTodayPlanCard(); }
       if(Array.isArray(remote.cardioLogs)){ cardioLogs = remote.cardioLogs; localStorage.setItem(CARDIO_KEY, JSON.stringify(cardioLogs)); }

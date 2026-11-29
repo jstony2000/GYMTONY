@@ -1,4 +1,4 @@
-const CACHE = 'gymtony-pro-v3.6.0';
+const CACHE = 'gymtony-pro-v3.7.1';
 const MEDIA_CACHE = 'gymtony-media-v1';
 const MAX_MEDIA_ITEMS = 50;
 
@@ -40,8 +40,8 @@ self.addEventListener('activate', e => {
 
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
-  if (e.request.url.includes('api.github.com') || e.request.url.includes('raw.githubusercontent.com')) return;
   const url = new URL(e.request.url);
+  if (url.hostname === 'api.github.com' || url.hostname === 'raw.githubusercontent.com') return;
 
   const isAppShell = e.request.mode === 'navigate' ||
     url.pathname.endsWith('/') ||
@@ -57,12 +57,12 @@ self.addEventListener('fetch', e => {
   if (isAppShell) {
     e.respondWith(
       fetch(e.request, { cache: 'no-store' }).then(res => {
-        if (res.status === 200) {
+        if (res.status === 200 && url.origin === location.origin) {
           const clone = res.clone();
           caches.open(CACHE).then(c => c.put(e.request, clone));
         }
         return res;
-      }).catch(() => caches.match(e.request))
+      }).catch(async () => (await caches.match(e.request, { ignoreSearch: true })) || (e.request.mode === 'navigate' ? caches.match('./index.html') : Response.error()))
     );
   } else if (isMedia) {
     e.respondWith(
@@ -76,7 +76,7 @@ self.addEventListener('fetch', e => {
           }
           return res;
         } catch (err) {
-          return cached;
+          return cached || Response.error();
         }
       })
     );
@@ -89,7 +89,7 @@ self.addEventListener('fetch', e => {
             caches.open(CACHE).then(c => c.put(e.request, clone));
           }
           return res;
-        }).catch(() => cached);
+        }).catch(() => cached || Response.error());
       })
     );
   }
