@@ -1,10 +1,12 @@
-const CACHE = 'gymtony-pro-v3.7.1';
+const CACHE = 'gymtony-pro-v3.8.0';
 const MEDIA_CACHE = 'gymtony-media-v1';
 const MAX_MEDIA_ITEMS = 50;
 
 const CORE = [
   './',
   './index.html',
+  './styles.css',
+  './app.js',
   './manifest.json',
   './videos_catalog.json',
   './icons/logo-red-192x192.png',
@@ -46,6 +48,7 @@ self.addEventListener('fetch', e => {
   const isAppShell = e.request.mode === 'navigate' ||
     url.pathname.endsWith('/') ||
     url.pathname.endsWith('.html') ||
+    url.pathname.endsWith('.css') ||
     url.pathname.endsWith('.json') ||
     url.pathname.endsWith('.js');
 
