@@ -1,4 +1,4 @@
-const APP_VERSION = 'v3.8.0';
+const APP_VERSION = 'v3.9.0';
 
 /* Seguridad: escapar texto antes de meterlo en innerHTML */
 function esc(v){
@@ -10,10 +10,46 @@ function safeParse(key, fallback){
   catch(e){ return fallback; }
 }
 function cleanId(id){ return String(id).replace(/[^A-Za-z0-9_-]/g,'_'); }
+function normalizeSearchText(str){
+  return String(str || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+}
+
+const SPANISH_ACCENT_MAP = {
+  abduccion:'abducción', aduccion:'aducción', angel:'ángel', arana:'araña', arnes:'arnés',
+  atras:'atrás', balon:'balón', bebe:'bebé', biceps:'bíceps', bulgara:'búlgara', bulgaro:'búlgaro',
+  cajon:'cajón', capitan:'capitán', cinturon:'cinturón', circulo:'círculo', circulos:'círculos',
+  concentracion:'concentración', cuadriceps:'cuádriceps', decubito:'decúbito', deficit:'déficit',
+  detras:'detrás', dias:'días', dinamico:'dinámico', dragon:'dragón', elastica:'elástica',
+  elevacion:'elevación', eliptica:'elíptica', eliptico:'elíptico', envion:'envión',
+  ergometro:'ergómetro', escalon:'escalón', escapula:'escápula', escapulas:'escápulas',
+  esqui:'esquí', estatica:'estática', extension:'extensión', flexion:'flexión', frances:'francés',
+  gluteo:'glúteo', gluteos:'glúteos', hercules:'Hércules', hiperextension:'hiperextensión',
+  inclinacion:'inclinación', inlinado:'inclinado', isometrica:'isométrica', jalon:'jalón',
+  lena:'leña', lenador:'leñador', macuernas:'mancuernas', maquina:'máquina', menton:'mentón',
+  montana:'montaña', muneca:'muñeca', musculos:'músculos', natacion:'natación',
+  neumatico:'neumático', nino:'niño', nordico:'nórdico', pliometrica:'pliométrica',
+  posicion:'posición', pronacion:'pronación', protraccion:'protracción', pulover:'pulóver',
+  punos:'puños', rapido:'rápido', rotacion:'rotación', sosten:'sostén', sujecion:'sujeción',
+  supinacion:'supinación', suspension:'suspensión', talon:'talón', tiron:'tirón',
+  toracica:'torácica', torsion:'torsión', traccion:'tracción', transicion:'transición',
+  traves:'través', triceps:'tríceps', vacio:'vacío'
+};
+
+function restoreSpanishAccents(text){
+  return String(text || '').replace(/\b[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+\b/g, (word) => {
+    const lower = word.toLowerCase();
+    const fixed = SPANISH_ACCENT_MAP[lower];
+    if(!fixed) return word;
+    if(word === word.toUpperCase()) return fixed.toUpperCase();
+    if(word[0] === word[0].toUpperCase()) return fixed.charAt(0).toUpperCase() + fixed.slice(1);
+    return fixed;
+  });
+}
+
 function sanitizeExercises(list){
   if(!Array.isArray(list)) return null;
   return list.filter(e => e && e.id != null && e.name != null).map(e => {
-    let name = String(e.name);
+    let name = restoreSpanishAccents(String(e.name));
     if(name === 'Fodos asistidos') name = 'Fondos asistidos';
     if(name === 'Extensión de tríceps con barra ,rompecráneos') name = 'Extensión de tríceps con barra (rompecráneos)';
     let sub = String(e.sub || '');
@@ -30,6 +66,8 @@ const TS_KEY = 'gymtony_ts_v32';
 const PLAN_KEY = 'gymtony_today_plan_v2';
 const CARDIO_KEY = 'gymtony_cardio_v1';
 const MEDIA_PREFS_KEY = 'gymtony_media_prefs_v1';
+const ONBOARD_KEY = 'gymtony_onboard_dismissed_v1';
+const LAST_SYNC_KEY = 'gymtony_last_sync_v1';
 
 /* Catálogo por defecto sincronizado con los archivos reales existentes en ejercicios/ y VIDEOS/ */
 const DEFAULT_EXERCISES = [
@@ -105,16 +143,27 @@ let logs = safeParse(DB_KEY, {});
 if(!logs || typeof logs !== 'object' || Array.isArray(logs)) logs = {};
 let cfg = safeParse(CFG_KEY, {rest:90});
 if(!cfg || !Number.isFinite(+cfg.rest) || +cfg.rest <= 0) cfg = {rest:90};
-let groupRoutines = safeParse(PLAN_KEY, {activeGroup:'pecho',groups:{pecho:[],pierna:[],espalda:[],cardio:[]}});
+let groupRoutines = safeParse(PLAN_KEY, {activeGroup:'',groups:{pecho:[],pierna:[],espalda:[],cardio:[]}});
 if(!groupRoutines || !groupRoutines.groups){
-  groupRoutines = { activeGroup: 'pecho', groups: { pecho: [], pierna: [], espalda: [], cardio: [] } };
+  groupRoutines = { activeGroup: '', groups: { pecho: [], pierna: [], espalda: [], cardio: [] } };
 }
 if(!groupRoutines.groups.cardio) groupRoutines.groups.cardio = [];
 let cardioLogs = safeParse(CARDIO_KEY, []);
 if(!Array.isArray(cardioLogs)) cardioLogs = [];
-let ghCfg = safeParse(GH_KEY, {owner:'jstony2000',repo:'GYMTONY',branch:'main',token:'',auto:true});
+
+let ghCfg = safeParse(GH_KEY, {owner:'',repo:'',branch:'',token:'',auto:false});
+if(!ghCfg || typeof ghCfg !== 'object' || !ghCfg.token){
+  ghCfg = {owner:'',repo:'',branch:'',token:'',auto:false};
+}
+let ghLastSyncAt = localStorage.getItem(LAST_SYNC_KEY) || '';
 let localUpdatedAt = parseInt(localStorage.getItem(TS_KEY) || '0', 10);
 let isSyncing = false;
+let timerBarVisible = false;
+
+function isGhConfigured(cfgObj){
+  const c = cfgObj || ghCfg;
+  return Boolean(c && c.owner && c.owner.trim() && c.repo && c.repo.trim() && c.branch && c.branch.trim() && c.token && c.token.trim());
+}
 
 let currentCat = 'pecho';
 let currentSub = 'Todos';
@@ -261,8 +310,10 @@ function setMediaElement(imgEl, vidEl, srcUrl, rawFallbackName){
 }
 
 function formatVideoTitle(filename){
-  const base = filename.replace(/\.mp4$/i, '').replace(/[_-]+/g, ' ').trim();
-  return base.charAt(0).toUpperCase() + base.slice(1);
+  const base = filename.replace(/\.mp4$/i, '').replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const accented = restoreSpanishAccents(base);
+  const fixedAcronyms = accented.replace(/\b(ghd|trx|ez|jm)\b/gi, m => m.toUpperCase());
+  return fixedAcronyms.charAt(0).toUpperCase() + fixedAcronyms.slice(1);
 }
 
 let vidPageLimit = 20;
@@ -370,13 +421,13 @@ async function renderVideosLibrary(keepLimit){
   }
   if(bannerTitle){
     bannerTitle.textContent = activeVideoSub === 'Todos'
-      ? `Catálogo de Vídeos (${Object.keys(VIDEOS_CATALOG).length} subcarpetas)`
+      ? `Catálogo de Vídeos (${Object.keys(VIDEOS_CATALOG).length} grupos musculares)`
       : `${meta ? meta.label : activeVideoSub} · ${(VIDEOS_CATALOG[activeVideoSub]||[]).length} vídeos`;
   }
   if(bannerSub){
     bannerSub.textContent = libraryPickerTargetCat
       ? `Pulsa el botón grande para añadir o quitar de ${GROUP_LABELS[libraryPickerTargetCat]}`
-      : 'Añade cualquier vídeo a Pecho+Tríceps, Pierna+Hombro, Espalda+Bíceps o Cardio';
+      : 'Añade cualquier vídeo a Pecho + Tríceps, Pierna + Hombro, Espalda + Bíceps o Cardio / Aeróbico';
   }
 
   const onlyBtn = document.getElementById('vid-only-group-btn');
@@ -388,21 +439,22 @@ async function renderVideosLibrary(keepLimit){
     onlyBtn.textContent = pickerOnlyAssigned ? `En grupo (${assignedCount}) ✓` : `En grupo (${assignedCount})`;
   }
 
-  const q = (document.getElementById('vid-search-inp')?.value || '').trim().toLowerCase();
+  const q = normalizeSearchText(document.getElementById('vid-search-inp')?.value || '').trim();
   const filteredAll = allEntries.filter(item =>
     (activeVideoSub === 'Todos' || item.sub === activeVideoSub) &&
-    (!q || item.name.toLowerCase().includes(q) || item.fn.toLowerCase().includes(q)) &&
+    (!q || normalizeSearchText(item.name).includes(q) || normalizeSearchText(item.fn).includes(q)) &&
     (!libraryPickerTargetCat || !pickerOnlyAssigned || isMediaAssignedToGroup(item.relPath, libraryPickerTargetCat))
   );
 
   if(!filteredAll.length){
-    listBox.innerHTML = '<div style="color:var(--muted);font-size:.82rem;padding:12px">No hay vídeos que coincidan con el filtro.</div>';
+    listBox.innerHTML = '<div style="color:var(--muted);font-size:.86rem;padding:12px">No hay vídeos que coincidan con el filtro.</div>';
     return;
   }
 
   const visibleSlice = filteredAll.slice(0, vidPageLimit);
   let cardsHtml = visibleSlice.map((item, idx) => {
     const vidUrl = `./${item.relPath.split('/').map(p=>encodeURIComponent(p)).join('/')}`;
+    const subLabel = VIDEO_SUBFOLDER_META[item.sub]?.label || item.sub;
     let controlsHtml = '';
     if(libraryPickerTargetCat){
       const inTarget = isMediaAssignedToGroup(item.relPath, libraryPickerTargetCat);
@@ -418,10 +470,10 @@ async function renderVideosLibrary(keepLimit){
       const inEspalda = isMediaAssignedToGroup(item.relPath, 'espalda');
       const inCardio = isMediaAssignedToGroup(item.relPath, 'cardio');
       controlsHtml = `<div class="vid-assign-row">
-        <button type="button" class="vid-grp-btn ${inPecho?'added':''}" data-action="assign" data-idx="${idx}" data-grp="pecho">${inPecho?'Pecho ✓':'+ Pecho'}</button>
-        <button type="button" class="vid-grp-btn ${inPierna?'added':''}" data-action="assign" data-idx="${idx}" data-grp="pierna">${inPierna?'Pierna ✓':'+ Pierna'}</button>
-        <button type="button" class="vid-grp-btn ${inEspalda?'added':''}" data-action="assign" data-idx="${idx}" data-grp="espalda">${inEspalda?'Espalda ✓':'+ Espalda'}</button>
-        <button type="button" class="vid-grp-btn ${inCardio?'added':''}" data-action="assign" data-idx="${idx}" data-grp="cardio">${inCardio?'Cardio ✓':'+ Cardio'}</button>
+        <button type="button" class="vid-grp-btn ${inPecho?'added':''}" data-action="assign" data-idx="${idx}" data-grp="pecho">${inPecho?'Pecho + Tríceps ✓':'+ Pecho + Tríceps'}</button>
+        <button type="button" class="vid-grp-btn ${inPierna?'added':''}" data-action="assign" data-idx="${idx}" data-grp="pierna">${inPierna?'Pierna + Hombro ✓':'+ Pierna + Hombro'}</button>
+        <button type="button" class="vid-grp-btn ${inEspalda?'added':''}" data-action="assign" data-idx="${idx}" data-grp="espalda">${inEspalda?'Espalda + Bíceps ✓':'+ Espalda + Bíceps'}</button>
+        <button type="button" class="vid-grp-btn ${inCardio?'added':''}" data-action="assign" data-idx="${idx}" data-grp="cardio">${inCardio?'Cardio / Aeróbico ✓':'+ Cardio / Aeróbico'}</button>
       </div>`;
     }
 
@@ -432,7 +484,7 @@ async function renderVideosLibrary(keepLimit){
       </div>
       <div class="ex-meta">
         <div class="ex-name">${esc(item.name)}</div>
-        <div class="ex-last">Subcarpeta: ${esc(item.sub)}</div>
+        <div class="ex-last">Grupo muscular: ${esc(subLabel)}</div>
         ${controlsHtml}
       </div>
     </div>`;
@@ -695,6 +747,20 @@ function hideAllModals(){
   document.getElementById('ex-modal').classList.add('hidden');
   document.getElementById('fs-media-modal').classList.add('hidden');
   document.getElementById('plan-modal').classList.add('hidden');
+  document.getElementById('confirm-modal')?.classList.add('hidden');
+}
+
+function renderHomeOnboarding(){
+  const card = document.getElementById('home-onboarding');
+  if(!card) return;
+  const dismissed = localStorage.getItem(ONBOARD_KEY) === '1';
+  const hasLogs = Object.keys(logs || {}).some(k => Array.isArray(logs[k]) && logs[k].length > 0);
+  card.classList.toggle('hidden', dismissed || hasLogs);
+}
+
+function dismissHomeOnboarding(){
+  try{ localStorage.setItem(ONBOARD_KEY, '1'); }catch(e){}
+  renderHomeOnboarding();
 }
 
 function hideAllViews(){
@@ -718,6 +784,7 @@ function renderTabDirect(tab){
   if(tab==='home'){
     document.getElementById('view-home').classList.remove('hidden');
     setActiveNav('nav-home');
+    renderHomeOnboarding();
     updateBadges();
     renderTodayPlanCard();
   }else if(tab==='today'){
@@ -958,7 +1025,7 @@ function renderExList(){
   const cont = document.getElementById('ex-container');
   if(!cont) return;
   const t = todayStr();
-  const q = (document.getElementById('search-inp')?.value || '').trim().toLowerCase();
+  const q = normalizeSearchText(document.getElementById('search-inp')?.value || '').trim();
   const planIds = getGroupPlanIds(currentCat);
 
   const pill = document.getElementById('list-plan-pill');
@@ -970,7 +1037,7 @@ function renderExList(){
   const filtered = exercises.filter(e=>
     e.cat===currentCat &&
     (currentSub==='Todos'||e.sub===currentSub) &&
-    (!q || e.name.toLowerCase().includes(q))
+    (!q || normalizeSearchText(e.name).includes(q))
   );
 
   if(!filtered.length){
@@ -1506,7 +1573,10 @@ function selectTodayRoutineGroup(grp){
 }
 
 function renderTodayPlanCard(){
-  const activeGrp = groupRoutines.activeGroup || 'pecho';
+  const activeGrp = ['pecho','pierna','espalda','cardio'].includes(groupRoutines.activeGroup)
+    ? groupRoutines.activeGroup
+    : '';
+
   ['pecho','pierna','espalda','cardio'].forEach(g => {
     const btn = document.getElementById('tgrp-' + g);
     if(btn) btn.classList.toggle('active', g === activeGrp);
@@ -1515,19 +1585,38 @@ function renderTodayPlanCard(){
     if(cntEl) cntEl.textContent = `${gIds.length} ejerc.`;
   });
 
-  const ids = getGroupPlanIds(activeGrp);
+  const ids = activeGrp ? getGroupPlanIds(activeGrp) : [];
+  const totalAnyGroup = ['pecho','pierna','espalda','cardio'].reduce((acc, g) => acc + getGroupPlanIds(g).length, 0);
   const listBox = document.getElementById('plan-list-box');
   const subEl = document.getElementById('plan-card-sub');
   const titleEl = document.getElementById('plan-card-title');
   const startBtn = document.getElementById('plan-start-btn');
   const clearBtn = document.getElementById('plan-clear-btn');
+  const addBtn = document.getElementById('plan-add-btn');
+  const emptyGuide = document.getElementById('plan-empty-guide');
 
   const navBadge = document.getElementById('nav-today-badge');
   if(navBadge){
-    navBadge.textContent = ids.length;
-    navBadge.classList.toggle('hidden', ids.length === 0);
+    const badgeCount = activeGrp ? ids.length : totalAnyGroup;
+    navBadge.textContent = badgeCount;
+    navBadge.classList.toggle('hidden', badgeCount === 0);
   }
   if(!listBox) return;
+
+  if(!activeGrp){
+    titleEl.textContent = 'Selecciona un grupo muscular';
+    subEl.textContent = 'Elige uno de los 4 bloques de arriba para preparar o ver tu rutina de hoy. Ningún grupo es obligatorio y puedes cambiarlo en cualquier momento.';
+    subEl.classList.remove('clickable');
+    subEl.onclick = null;
+    listBox.innerHTML = '';
+    if(emptyGuide) emptyGuide.classList.remove('hidden');
+    if(addBtn) addBtn.classList.add('hidden');
+    startBtn.classList.add('hidden');
+    clearBtn.classList.add('hidden');
+    return;
+  }
+
+  if(addBtn) addBtn.classList.remove('hidden');
 
   const t = todayStr();
   const doneCount = ids.filter(id => (logs[id]||[]).some(h=>h.date===t)).length;
@@ -1535,16 +1624,18 @@ function renderTodayPlanCard(){
   titleEl.textContent = ids.length ? `Rutina · ${grpTitle} (${doneCount}/${ids.length})` : `Rutina · ${grpTitle}`;
 
   if(!ids.length){
-    subEl.textContent = `Aún no has fijado ejercicios para ${grpTitle}. Entra en el grupo y pulsa "+ Hoy" o toca "+ Añadir".`;
+    subEl.textContent = `Aún no has añadido ejercicios a ${grpTitle}. Pulsa "+ Añadir" arriba o marca "+ Hoy" en cualquier ejercicio del grupo.`;
     subEl.classList.add('clickable');
     subEl.onclick = openPlanModal;
     listBox.innerHTML = '';
+    if(emptyGuide) emptyGuide.classList.remove('hidden');
     startBtn.classList.add('hidden');
     clearBtn.classList.add('hidden');
     return;
   }
 
-  subEl.textContent = 'Ejercicios predefinidos del grupo · Ordena con ↑ ↓ o toca para registrar';
+  if(emptyGuide) emptyGuide.classList.add('hidden');
+  subEl.textContent = 'Ordena tu sesión con ↑ ↓ o toca un ejercicio para registrar series, peso y descanso.';
   subEl.classList.remove('clickable');
   subEl.onclick = null;
   clearBtn.classList.remove('hidden');
@@ -1604,7 +1695,11 @@ function startNextPlannedExercise(){
 }
 
 function openPlanModal(fromPop){
-  const activeGrp = groupRoutines.activeGroup || 'pecho';
+  if(!['pecho','pierna','espalda','cardio'].includes(groupRoutines.activeGroup)){
+    showToast('Elige primero un grupo muscular arriba');
+    return;
+  }
+  const activeGrp = groupRoutines.activeGroup;
   const catSel = document.getElementById('plan-cat-filter');
   if(catSel) catSel.value = activeGrp;
   renderPlanSelectedList();
@@ -1669,14 +1764,14 @@ function renderPlanSelectedList(){
 
 function renderPlanPicker(){
   const catFilter = document.getElementById('plan-cat-filter')?.value || 'all';
-  const q = (document.getElementById('plan-search-inp')?.value || '').trim().toLowerCase();
+  const q = normalizeSearchText(document.getElementById('plan-search-inp')?.value || '').trim();
   const activeGrp = groupRoutines.activeGroup || 'pecho';
   const ids = getGroupPlanIds(activeGrp);
   const box = document.getElementById('plan-picker-list');
   if(!box) return;
   const list = exercises.filter(ex =>
     (catFilter === 'all' || ex.cat === catFilter) &&
-    (!q || ex.name.toLowerCase().includes(q) || ex.sub.toLowerCase().includes(q))
+    (!q || normalizeSearchText(ex.name).includes(q) || normalizeSearchText(ex.sub).includes(q))
   );
   if(!list.length){
     box.innerHTML = '<div style="color:var(--muted);font-size:.78rem">Sin resultados.</div>';
@@ -1719,7 +1814,7 @@ function renderCardioView(){
     const inPlan = planIds.includes(ex.id);
     const lastTxt = last
       ? `${last.date.slice(5)} · ${last.mins ? `${last.mins} min · ${last.intensity || 'Moderada'}` : 'Registrado'}`
-      : 'Toca para configurar tiempo e intensidad';
+      : 'Configura tiempo e intensidad';
     const cThumb = isVideoFile(ex.file)
       ? `<div class="vid-thumb-wrap"><video src="${esc(getExImgSrc(ex))}" muted loop playsinline preload="metadata" onloadeddata="this.closest('.vid-thumb-wrap')?.classList.add('loaded')"></video><div class="vid-thumb-play" aria-hidden="true">▶</div></div>`
       : `<img class="ex-thumb" src="${esc(getExImgSrc(ex))}" onerror="imgFallback(this)" loading="lazy" alt="">`;
@@ -1789,10 +1884,11 @@ function drawGroupChart(points, meta){
   ctx.fillRect(0, 0, W, H);
 
   if(!points.length){
-    ctx.fillStyle = '#94a3b8';
+    ctx.fillStyle = '#cbd5e1';
     ctx.font = 'bold 13px -apple-system, BlinkMacSystemFont, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('Registra sesiones en este grupo para ver la gráfica', W/2, H/2);
+    ctx.fillText('Registra sesiones en este grupo', W/2, H/2 - 9, W - 24);
+    ctx.fillText('para ver la gráfica', W/2, H/2 + 12, W - 24);
     return;
   }
 
@@ -1963,11 +2059,48 @@ function renderGlobalProgress(){
   `).join('');
 }
 
-/* TEMPORIZADOR */
+/* TEMPORIZADOR MINIMIZABLE */
 function fmtTime(sec){
   const m = String(Math.floor(sec/60)).padStart(2,'0');
   const s = String(sec%60).padStart(2,'0');
   return `${m}:${s}`;
+}
+
+function updateTimerChrome(){
+  const bar = document.getElementById('timer-bar');
+  const stopBtn = document.getElementById('timer-stop-btn');
+  const togglePill = document.getElementById('timer-toggle-pill');
+  const isRunning = Boolean(timerInt);
+
+  if(bar){
+    bar.classList.toggle('hidden', !timerBarVisible);
+    bar.classList.toggle('running', isRunning);
+  }
+  document.body.classList.toggle('timer-visible', timerBarVisible);
+
+  if(stopBtn){
+    stopBtn.disabled = !isRunning;
+  }
+  if(togglePill){
+    togglePill.setAttribute('aria-expanded', timerBarVisible ? 'true' : 'false');
+    togglePill.classList.toggle('running', isRunning);
+    togglePill.textContent = isRunning ? `⏱ ${fmtTime(timeLeft)}` : (timerBarVisible ? '⏱ Ocultar' : '⏱ Descanso');
+  }
+}
+
+function showTimerBar(){
+  timerBarVisible = true;
+  updateTimerChrome();
+}
+
+function hideTimerBar(){
+  timerBarVisible = false;
+  updateTimerChrome();
+}
+
+function toggleTimerBar(){
+  timerBarVisible = !timerBarVisible;
+  updateTimerChrome();
 }
 
 function beep(){
@@ -1993,9 +2126,11 @@ function syncRestUI(){
     }
   });
   if(!timerInt){
+    timeLeft = restSec;
     const disp = document.getElementById('timer-display');
     if(disp) disp.textContent = fmtTime(restSec);
   }
+  updateTimerChrome();
 }
 
 function setDefaultRest(sec){
@@ -2009,42 +2144,83 @@ function setDefaultRest(sec){
 
 function startTimer(sec){
   timeLeft = sec;
+  timerBarVisible = true;
   [60,90,120,180].forEach(v=>{
     const el = document.getElementById('p-'+v);
     if(el) el.classList.toggle('sel', v===sec);
   });
   clearInterval(timerInt);
-  const bar = document.getElementById('timer-bar');
   const disp = document.getElementById('timer-display');
-  bar.classList.add('running');
   disp.textContent = fmtTime(timeLeft);
   const endAt = Date.now() + sec*1000;
   timerInt = setInterval(()=>{
     timeLeft = Math.max(0, Math.ceil((endAt - Date.now())/1000));
     disp.textContent = fmtTime(timeLeft);
+    updateTimerChrome();
     if(timeLeft<=0){
       clearInterval(timerInt);
       timerInt = null;
-      bar.classList.remove('running');
       beep();
       showToast('¡Tiempo de descanso terminado!');
+      syncRestUI();
     }
   }, 500);
+  updateTimerChrome();
 }
 
 function stopTimer(){
   clearInterval(timerInt);
   timerInt = null;
-  const bar = document.getElementById('timer-bar');
-  if(bar) bar.classList.remove('running');
   syncRestUI();
 }
 
-/* BACKUP COMPLETO */
+/* MODAL DE CONFIRMACIÓN SEGURA */
+let pendingConfirmAction = null;
+
+function openConfirmModal(opts){
+  const modal = document.getElementById('confirm-modal');
+  const titleEl = document.getElementById('confirm-modal-title');
+  const bodyEl = document.getElementById('confirm-modal-body');
+  const okBtn = document.getElementById('confirm-modal-ok');
+  if(!modal || !titleEl || !bodyEl || !okBtn) return;
+  titleEl.textContent = opts.title || 'Confirmar acción';
+  bodyEl.innerHTML = opts.html || '';
+  okBtn.textContent = opts.okLabel || 'Confirmar';
+  okBtn.className = 'btn-full ' + (opts.okClass || 'btn-save');
+  pendingConfirmAction = typeof opts.onConfirm === 'function' ? opts.onConfirm : null;
+  okBtn.onclick = async () => {
+    const fn = pendingConfirmAction;
+    closeConfirmModal();
+    if(fn) await fn();
+  };
+  modal.classList.remove('hidden');
+}
+
+function closeConfirmModal(){
+  pendingConfirmAction = null;
+  document.getElementById('confirm-modal')?.classList.add('hidden');
+}
+
+/* BACKUP COMPLETO CON ADVERTENCIA Y VISTA PREVIA */
+function requestExportBackup(){
+  openConfirmModal({
+    title: 'Exportar copia de seguridad (JSON)',
+    html: `
+      <div class="confirm-warn-box">
+        <strong>Archivo con datos personales de entrenamiento:</strong> la copia JSON incluye tu historial completo de entrenamientos, pesos, repeticiones, notas, cardio, rutinas y medios personalizados.
+      </div>
+      <p>Guárdala en un lugar privado y seguro, y evita subirla a carpetas o repositorios públicos.</p>
+    `,
+    okLabel: 'Descargar copia JSON',
+    okClass: 'btn-save',
+    onConfirm: exportBackup
+  });
+}
+
 async function exportBackup(){
   syncCardioLogsCache();
   const media = await getAllCustomMedia();
-  const payload = { version: 4, logs, exercises, media, cfg, groupRoutines, cardioLogs, mediaPrefs };
+  const payload = { version: 4, exportedAt: new Date().toISOString(), logs, exercises, media, cfg, groupRoutines, cardioLogs, mediaPrefs };
   const blob = new Blob([JSON.stringify(payload)],{type:'application/json'});
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -2052,44 +2228,136 @@ async function exportBackup(){
   a.download = `GymTony_Completo_${todayStr()}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
+  showToast('Copia JSON descargada ✓');
 }
 
-function importBackup(ev){
+function handleImportFileSelected(ev){
   const file = ev.target.files[0];
   if(!file) return;
   const reader = new FileReader();
-  reader.onload = async e=>{
+  reader.onload = e => {
     try{
       const data = JSON.parse(e.target.result);
       if(!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('formato');
-      if(!confirm('Esto sustituirá tus registros actuales por los de la copia. ¿Continuar?')) return;
-      if(data.logs){
-        logs = data.logs;
-        localStorage.setItem(DB_KEY, JSON.stringify(logs));
-      } else {
-        logs = data;
-        localStorage.setItem(DB_KEY, JSON.stringify(logs));
-      }
-      { const ex2 = sanitizeExercises(data.exercises); if(ex2){ exercises = ex2; saveExercises(); } }
-      if(data.media){
-        for(const [k,v] of Object.entries(data.media)){
-          await saveCustomMedia(k, v);
-        }
-      }
-      if(data.cfg && Number.isFinite(+data.cfg.rest)){ cfg = { ...data.cfg, rest: Number(data.cfg.rest) }; localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); }
-      if(data.groupRoutines && data.groupRoutines.groups){ groupRoutines = data.groupRoutines; localStorage.setItem(PLAN_KEY, JSON.stringify(groupRoutines)); }
-      if(Array.isArray(data.cardioLogs)){ cardioLogs = data.cardioLogs; localStorage.setItem(CARDIO_KEY, JSON.stringify(cardioLogs)); }
-      if(data.mediaPrefs && typeof data.mediaPrefs === 'object'){ mediaPrefs = data.mediaPrefs; localStorage.setItem(MEDIA_PREFS_KEY, JSON.stringify(mediaPrefs)); }
-      syncRestUI();
-      updateBadges();
-      touchLocalAndSync();
-      showToast('Copia restaurada ✓');
-    }catch(err){ showToast('Archivo JSON inválido'); }
+      const rawLogs = (data.logs && typeof data.logs === 'object' && !Array.isArray(data.logs))
+        ? data.logs
+        : (!data.exercises && !data.cfg ? data : {});
+      const exWithLogs = Object.keys(rawLogs).length;
+      const totalSessions = Object.values(rawLogs).reduce((acc, arr) => acc + (Array.isArray(arr) ? arr.length : 0), 0);
+      const exCount = Array.isArray(data.exercises) ? data.exercises.length : 0;
+      const mediaCount = (data.media && typeof data.media === 'object') ? Object.keys(data.media).length : 0;
+      const cardioCount = Array.isArray(data.cardioLogs) ? data.cardioLogs.length : 0;
+      const routineCount = data.groupRoutines && data.groupRoutines.groups
+        ? Object.values(data.groupRoutines.groups).reduce((acc, arr) => acc + (Array.isArray(arr) ? arr.length : 0), 0)
+        : 0;
+      const dateStr = data.exportedAt && !Number.isNaN(Date.parse(data.exportedAt))
+        ? new Date(data.exportedAt).toLocaleString('es-ES')
+        : (file.lastModified ? new Date(file.lastModified).toLocaleString('es-ES') : 'No indicada');
+
+      openConfirmModal({
+        title: 'Confirmar importación de copia',
+        html: `
+          <div class="confirm-summary-box">
+            <div><strong>Archivo:</strong> ${esc(file.name)}</div>
+            <div><strong>Fecha de la copia:</strong> ${esc(dateStr)}</div>
+            <div><strong>Sesiones registradas:</strong> ${totalSessions} sesiones en ${exWithLogs} ejercicios</div>
+            <div><strong>Catálogo de ejercicios:</strong> ${exCount ? exCount + ' ejercicios' : 'Mantiene actuales'}</div>
+            <div><strong>Medios personalizados:</strong> ${mediaCount} archivos</div>
+            <div><strong>Registros de cardio:</strong> ${cardioCount}</div>
+            <div><strong>Ejercicios en rutinas de Hoy:</strong> ${routineCount}</div>
+          </div>
+          <div class="confirm-warn-box">
+            <strong>Atención (sustitución completa):</strong> importar esta copia <strong>sustituirá</strong> tus registros, ejercicios y rutinas actuales en este dispositivo (no se fusionan).
+          </div>
+        `,
+        okLabel: 'Confirmar y sustituir',
+        okClass: 'btn-save',
+        onConfirm: () => applyImportedBackup(data)
+      });
+    }catch(err){
+      showToast('Archivo JSON inválido');
+    }
   };
   reader.readAsText(file);
+  ev.target.value = '';
 }
 
-/* SINCRONIZACION GITHUB REST API */
+async function applyImportedBackup(data){
+  try{
+    if(data.logs){
+      logs = data.logs;
+      localStorage.setItem(DB_KEY, JSON.stringify(logs));
+    } else {
+      logs = data;
+      localStorage.setItem(DB_KEY, JSON.stringify(logs));
+    }
+    { const ex2 = sanitizeExercises(data.exercises); if(ex2){ exercises = ex2; saveExercises(); } }
+    if(data.media){
+      for(const [k,v] of Object.entries(data.media)){
+        await saveCustomMedia(k, v);
+      }
+    }
+    if(data.cfg && Number.isFinite(+data.cfg.rest)){ cfg = { ...data.cfg, rest: Number(data.cfg.rest) }; localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); }
+    if(data.groupRoutines && data.groupRoutines.groups){ groupRoutines = data.groupRoutines; localStorage.setItem(PLAN_KEY, JSON.stringify(groupRoutines)); }
+    if(Array.isArray(data.cardioLogs)){ cardioLogs = data.cardioLogs; localStorage.setItem(CARDIO_KEY, JSON.stringify(cardioLogs)); }
+    if(data.mediaPrefs && typeof data.mediaPrefs === 'object'){ mediaPrefs = data.mediaPrefs; localStorage.setItem(MEDIA_PREFS_KEY, JSON.stringify(mediaPrefs)); }
+    syncRestUI();
+    updateBadges();
+    renderTodayPlanCard();
+    renderHomeOnboarding();
+    touchLocalAndSync();
+    showToast('Copia restaurada ✓');
+  }catch(err){
+    showToast('Error al restaurar la copia');
+  }
+}
+
+function requestClearLocalGymData(){
+  openConfirmModal({
+    title: 'Borrar datos locales',
+    html: `
+      <div class="confirm-warn-box">
+        <strong>Acción irreversible en este dispositivo:</strong> se eliminarán tu historial de entrenamientos, rutinas de Hoy, ejercicios personalizados, medios subidos y la configuración/token de GitHub guardados en este navegador.
+      </div>
+      <p>Si quieres conservar un respaldo, cancela y pulsa primero <strong>Exportar copia (JSON)</strong>.</p>
+    `,
+    okLabel: 'Sí, borrar todo en local',
+    okClass: 'btn-danger',
+    onConfirm: async () => {
+      [DB_KEY, EX_KEY, CFG_KEY, GH_KEY, TS_KEY, PLAN_KEY, CARDIO_KEY, MEDIA_PREFS_KEY, ONBOARD_KEY, LAST_SYNC_KEY].forEach(k => {
+        try{ localStorage.removeItem(k); }catch(e){}
+      });
+      if(mediaDB){
+        try{
+          await new Promise(resolve => {
+            const tx = mediaDB.transaction('media', 'readwrite');
+            tx.objectStore('media').clear();
+            tx.oncomplete = resolve;
+            tx.onerror = resolve;
+          });
+        }catch(e){}
+      }
+      Object.keys(mediaUrlCache).forEach(k => delete mediaUrlCache[k]);
+      logs = {};
+      exercises = DEFAULT_EXERCISES.map(e => ({ ...e }));
+      cfg = { rest: 90 };
+      groupRoutines = { activeGroup: '', groups: { pecho: [], pierna: [], espalda: [], cardio: [] } };
+      cardioLogs = [];
+      mediaPrefs = {};
+      ghCfg = { owner: '', repo: '', branch: '', token: '', auto: false };
+      ghLastSyncAt = '';
+      localUpdatedAt = 0;
+      loadGhForm();
+      syncRestUI();
+      updateBadges();
+      renderTodayPlanCard();
+      renderHomeOnboarding();
+      showToast('Datos locales borrados ✓');
+    }
+  });
+}
+
+/* SINCRONIZACIÓN GITHUB REST API */
 function utf8ToBase64(str){
   const bytes = new TextEncoder().encode(str);
   let bin = '';
@@ -2103,34 +2371,72 @@ function base64ToUtf8(b64){
   return new TextDecoder().decode(bytes);
 }
 
+function updateGhControlsState(){
+  const owner = (document.getElementById('gh-owner')?.value || '').trim();
+  const repo = (document.getElementById('gh-repo')?.value || '').trim();
+  const branch = (document.getElementById('gh-branch')?.value || '').trim();
+  const token = (document.getElementById('gh-token')?.value || '').trim();
+  const formValid = Boolean(owner && repo && branch && token);
+  const savedValid = isGhConfigured(ghCfg);
+
+  const autoCb = document.getElementById('gh-auto');
+  const autoWrap = document.getElementById('gh-auto-wrap');
+  if(autoCb){
+    autoCb.disabled = !formValid;
+    if(!formValid) autoCb.checked = false;
+  }
+  if(autoWrap) autoWrap.classList.toggle('disabled', !formValid);
+
+  const pushBtn = document.getElementById('gh-push-btn');
+  const pullBtn = document.getElementById('gh-pull-btn');
+  if(pushBtn) pushBtn.disabled = !savedValid;
+  if(pullBtn) pullBtn.disabled = !savedValid;
+}
+
+function formatLastSyncLabel(){
+  if(!isGhConfigured(ghCfg)) return 'Sin configurar · Funcionando 100 % en local';
+  if(ghLastSyncAt){
+    return `Última sincronización: ${ghLastSyncAt} · Repo: ${ghCfg.owner}/${ghCfg.repo} (${ghCfg.branch})`;
+  }
+  return `Configurado (${ghCfg.owner}/${ghCfg.repo} · ${ghCfg.branch}) · Sin sincronizar aún`;
+}
+
 function setSyncStatus(state, text){
   const pill = document.getElementById('sync-pill');
   const badge = document.getElementById('gh-status-badge');
   const lastEl = document.getElementById('gh-last-sync');
+  const configured = isGhConfigured(ghCfg);
+
   if(pill){
-    pill.style.display = (ghCfg.token || state==='pending') ? 'inline-block' : 'none';
+    pill.style.display = configured ? 'inline-block' : 'none';
     pill.textContent = state==='syncing' ? '☁ ...' : (state==='ok' ? '☁ OK' : (state==='pending' ? '☁ Pend.' : (state==='err' ? '☁ !' : '☁')));
-    pill.style.color = state==='ok' ? '#4ade80' : (state==='pending' ? '#fbbf24' : (state==='err' ? '#fca5a5' : '#60a5fa'));
+    pill.style.color = state==='ok' ? '#86efac' : (state==='pending' ? '#fde68a' : (state==='err' ? '#fecaca' : '#bfdbfe'));
     pill.style.borderColor = state==='ok' ? '#22c55e' : (state==='pending' ? '#f59e0b' : (state==='err' ? '#ef4444' : 'var(--border)'));
   }
   if(badge){
-    badge.textContent = text || (ghCfg.token ? 'Conectado' : 'Sin configurar');
-    badge.style.color = state==='ok' ? '#4ade80' : (state==='err' ? '#fca5a5' : '#60a5fa');
+    badge.textContent = configured ? (text || 'Conectado') : 'Sin configurar';
+    badge.style.color = !configured ? '#cbd5e1' : (state==='ok' ? '#86efac' : (state==='err' ? '#fecaca' : '#93c5fd'));
   }
-  if(lastEl && state==='ok'){
-    lastEl.textContent = 'Última sincronización: ' + new Date().toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  if(state==='ok' && configured){
+    ghLastSyncAt = new Date().toLocaleString('es-ES');
+    try{ localStorage.setItem(LAST_SYNC_KEY, ghLastSyncAt); }catch(e){}
   }
+  if(lastEl){
+    lastEl.textContent = formatLastSyncLabel();
+  }
+  updateGhControlsState();
 }
 
 function loadGhForm(){
-  document.getElementById('gh-owner').value = ghCfg.owner || 'jstony2000';
-  document.getElementById('gh-repo').value = ghCfg.repo || 'GYMTONY';
-  document.getElementById('gh-branch').value = ghCfg.branch || 'main';
+  document.getElementById('gh-owner').value = ghCfg.owner || '';
+  document.getElementById('gh-repo').value = ghCfg.repo || '';
+  document.getElementById('gh-branch').value = ghCfg.branch || '';
   document.getElementById('gh-token').value = ghCfg.token || '';
-  document.getElementById('gh-auto').checked = ghCfg.auto !== false;
+  const configured = isGhConfigured(ghCfg);
+  document.getElementById('gh-auto').checked = configured && Boolean(ghCfg.auto);
   const gbox = document.getElementById('gh-guide-box');
-  if(gbox && ghCfg.token) gbox.classList.add('hidden');
-  setSyncStatus(ghCfg.token ? 'ok' : 'idle', ghCfg.token ? 'Configurado' : 'Sin configurar');
+  if(gbox && configured) gbox.classList.add('hidden');
+  setSyncStatus(configured ? 'idle' : 'idle', configured ? 'Configurado' : 'Sin configurar');
 }
 
 function toggleTokenGuide(){
@@ -2144,20 +2450,34 @@ function toggleTokenVisibility(){
 }
 
 function saveGhConfig(testConn){
+  const owner = document.getElementById('gh-owner').value.trim();
+  const repo = document.getElementById('gh-repo').value.trim();
+  const branch = document.getElementById('gh-branch').value.trim();
+  const token = document.getElementById('gh-token').value.trim();
+  const valid = Boolean(owner && repo && branch && token);
+
   ghCfg = {
-    owner: document.getElementById('gh-owner').value.trim() || 'jstony2000',
-    repo: document.getElementById('gh-repo').value.trim() || 'GYMTONY',
-    branch: document.getElementById('gh-branch').value.trim() || 'main',
-    token: document.getElementById('gh-token').value.trim(),
-    auto: document.getElementById('gh-auto').checked
+    owner,
+    repo,
+    branch,
+    token,
+    auto: valid ? document.getElementById('gh-auto').checked : false
   };
   localStorage.setItem(GH_KEY, JSON.stringify(ghCfg));
-  setSyncStatus(ghCfg.token ? 'ok' : 'idle', ghCfg.token ? 'Guardado' : 'Sin configurar');
-  if(testConn && ghCfg.token){
+  updateGhControlsState();
+
+  if(!valid){
+    setSyncStatus('idle', 'Sin configurar');
+    showToast('Rellena usuario, repositorio privado, rama y token para activar la sincronización');
+    return;
+  }
+
+  setSyncStatus('idle', 'Guardado');
+  if(testConn){
     testGitHubConnection();
   } else {
     showToast('Configuración GitHub guardada ✓');
-    if(ghCfg.token && ghCfg.auto) autoSyncOnBoot();
+    if(ghCfg.auto) autoSyncOnBoot();
   }
 }
 
@@ -2170,16 +2490,79 @@ async function pasteAndTestToken(){
       }
     }
   }catch(e){}
+  updateGhControlsState();
+  const owner = document.getElementById('gh-owner').value.trim();
+  const repo = document.getElementById('gh-repo').value.trim();
+  const branch = document.getElementById('gh-branch').value.trim();
   const tok = document.getElementById('gh-token').value.trim();
+  if(!owner || !repo || !branch){
+    showToast('Completa primero tu usuario, repositorio privado y rama');
+    if(!owner) document.getElementById('gh-owner').focus();
+    else if(!repo) document.getElementById('gh-repo').focus();
+    else document.getElementById('gh-branch').focus();
+    return;
+  }
   if(!tok){
-    showToast('Pega primero el token en la casilla');
+    showToast('Pega primero tu token personal en la casilla');
     document.getElementById('gh-token').focus();
     return;
   }
   saveGhConfig(true);
 }
 
+function requestManualPush(){
+  if(!isGhConfigured(ghCfg)){
+    showToast('Configura primero GitHub con un token válido');
+    return;
+  }
+  const dest = `${ghCfg.owner}/${ghCfg.repo} (rama ${ghCfg.branch})`;
+  openConfirmModal({
+    title: 'Confirmar subida a GitHub',
+    html: `
+      <div class="confirm-summary-box">
+        <div><strong>Origen:</strong> Este dispositivo (datos locales)</div>
+        <div><strong>Destino:</strong> ${esc(dest)}</div>
+        <div><strong>Última sincronización:</strong> ${esc(ghLastSyncAt || 'Nunca')}</div>
+      </div>
+      <div class="confirm-warn-box">
+        <strong>Atención:</strong> esta acción sobrescribirá <code>gymtony_data.json</code> en tu repositorio de GitHub con los datos actuales de este dispositivo.
+      </div>
+    `,
+    okLabel: '↑ Confirmar subida',
+    okClass: 'btn-save',
+    onConfirm: () => pushToGitHub(true)
+  });
+}
+
+function requestManualPull(){
+  if(!isGhConfigured(ghCfg)){
+    showToast('Configura primero GitHub con un token válido');
+    return;
+  }
+  const src = `${ghCfg.owner}/${ghCfg.repo} (rama ${ghCfg.branch})`;
+  openConfirmModal({
+    title: 'Confirmar bajada desde GitHub',
+    html: `
+      <div class="confirm-summary-box">
+        <div><strong>Origen:</strong> ${esc(src)}</div>
+        <div><strong>Destino:</strong> Este dispositivo (datos locales)</div>
+        <div><strong>Última sincronización:</strong> ${esc(ghLastSyncAt || 'Nunca')}</div>
+      </div>
+      <div class="confirm-warn-box">
+        <strong>Atención:</strong> descargar desde GitHub sobrescribirá tus registros y rutinas actuales de este dispositivo por la copia guardada en el repositorio.
+      </div>
+    `,
+    okLabel: '↓ Confirmar bajada',
+    okClass: 'btn-save',
+    onConfirm: () => pullFromGitHub(true)
+  });
+}
+
 async function testGitHubConnection(){
+  if(!isGhConfigured(ghCfg)){
+    setSyncStatus('idle', 'Sin configurar');
+    return;
+  }
   setSyncStatus('syncing', 'Probando...');
   try{
     const url = `https://api.github.com/repos/${ghCfg.owner}/${ghCfg.repo}`;
@@ -2193,11 +2576,15 @@ async function testGitHubConnection(){
       return;
     }
     setSyncStatus('ok', 'Conectado ✓');
-    showToast('Conexión con ' + ghCfg.repo + ' correcta ✓');
+    if(data.private === false){
+      showToast('Conectado ✓ (Aviso: tu repo es público; se recomienda hacerlo privado)');
+    } else {
+      showToast('Conexión con ' + ghCfg.repo + ' correcta ✓');
+    }
     if(ghCfg.auto) autoSyncOnBoot();
   }catch(err){
-    setSyncStatus('err', 'Token inválido');
-    showToast('No se pudo conectar: revisa token o nombre de repo');
+    setSyncStatus('err', 'Error conexión');
+    showToast('No se pudo conectar: revisa usuario, repo o token');
   }
 }
 
@@ -2236,18 +2623,18 @@ let pushDebounce = null;
 function touchLocalAndSync(){
   localUpdatedAt = Date.now();
   localStorage.setItem(TS_KEY, String(localUpdatedAt));
-  if(ghCfg.token && ghCfg.auto){
+  if(isGhConfigured(ghCfg) && ghCfg.auto){
     setSyncStatus('pending', 'Pendiente de subir');
     clearTimeout(pushDebounce);
     pushDebounce = setTimeout(() => pushToGitHub(false), 4000);
-  } else {
-    setSyncStatus('pending', 'Pendiente de subir');
+  } else if(isGhConfigured(ghCfg)){
+    setSyncStatus('pending', 'Cambios locales sin subir');
   }
 }
 
 async function pushToGitHub(manual){
-  if(!ghCfg.token){
-    if(manual) showToast('Configura tu Token de GitHub primero');
+  if(!isGhConfigured(ghCfg)){
+    if(manual) showToast('Configura tu repositorio y Token de GitHub primero');
     return;
   }
   if(isSyncing){ clearTimeout(pushDebounce); pushDebounce = setTimeout(() => pushToGitHub(manual), 3000); return; }
@@ -2290,7 +2677,10 @@ async function pushToGitHub(manual){
 }
 
 async function pullFromGitHub(manual){
-  if(!ghCfg.owner || !ghCfg.repo) return;
+  if(!isGhConfigured(ghCfg)){
+    if(manual) showToast('Configura tu repositorio y Token de GitHub primero');
+    return;
+  }
   if(isSyncing) return;
   isSyncing = true;
   setSyncStatus('syncing', 'Bajando...');
@@ -2309,10 +2699,6 @@ async function pullFromGitHub(manual){
     }
     const remote = JSON.parse(base64ToUtf8(b64));
     const remoteTs = remote.updatedAt || 0;
-    if(manual && remoteTs < localUpdatedAt && !confirm('Los datos de GitHub son más antiguos que los de este móvil. ¿Sustituir los datos locales por los de GitHub?')){
-      setSyncStatus('ok', 'Cancelado');
-      return;
-    }
     if(manual || remoteTs > localUpdatedAt){
       if(remote.logs && typeof remote.logs === 'object'){ logs = remote.logs; localStorage.setItem(DB_KEY, JSON.stringify(logs)); }
       { const ex2 = sanitizeExercises(remote.exercises); if(ex2){ exercises = ex2; saveExercises(); } }
@@ -2324,11 +2710,12 @@ async function pullFromGitHub(manual){
       localStorage.setItem(TS_KEY, String(localUpdatedAt));
       syncRestUI();
       updateBadges();
+      renderHomeOnboarding();
       if(!document.getElementById('view-list').classList.contains('hidden')) renderExList();
       if(!document.getElementById('view-progress').classList.contains('hidden')) renderGlobalProgress();
       setSyncStatus('ok', 'Sincronizado');
       showToast('Datos descargados de GitHub ✓');
-    } else if(localUpdatedAt > remoteTs && ghCfg.token && ghCfg.auto){
+    } else if(localUpdatedAt > remoteTs && ghCfg.auto){
       isSyncing = false;
       await pushToGitHub(false);
       return;
@@ -2345,13 +2732,13 @@ async function pullFromGitHub(manual){
 }
 
 async function autoSyncOnBoot(){
-  if(!ghCfg.token || !ghCfg.auto) return;
+  if(!isGhConfigured(ghCfg) || !ghCfg.auto) return;
   await pullFromGitHub(false);
 }
 
 function manualQuickSync(){
-  if(!ghCfg.token) return switchTab('settings');
-  pullFromGitHub(true);
+  if(!isGhConfigured(ghCfg)) return switchTab('settings');
+  requestManualPull();
 }
 
 async function forceAppUpdate(){
@@ -2372,7 +2759,9 @@ async function forceAppUpdate(){
 /* Cierre de modales con tecla Escape */
 document.addEventListener('keydown', (e) => {
   if(e.key !== 'Escape') return;
-  if(!document.getElementById('fs-media-modal').classList.contains('hidden')){
+  if(!document.getElementById('confirm-modal')?.classList.contains('hidden')){
+    closeConfirmModal();
+  } else if(!document.getElementById('fs-media-modal').classList.contains('hidden')){
     closeFullscreenMedia();
   } else if(!document.getElementById('ex-modal').classList.contains('hidden')){
     closeExModal();
@@ -2410,12 +2799,14 @@ window.addEventListener('popstate', async (e) => {
   document.getElementById('today-label').textContent = new Date().toLocaleDateString('es-ES',{weekday:'short',day:'numeric',month:'short'}).toUpperCase();
   await initMediaDB();
   await hydrateMediaCache();
+  timerBarVisible = false;
   stopTimer();
   syncRestUI();
+  renderHomeOnboarding();
   updateBadges();
   renderTodayPlanCard();
-  setSyncStatus(ghCfg.token ? 'ok' : 'idle', ghCfg.token ? 'Conectado' : 'Sin configurar');
-  if(ghCfg.token && ghCfg.auto) autoSyncOnBoot();
+  setSyncStatus('idle', isGhConfigured(ghCfg) ? 'Conectado' : 'Sin configurar');
+  if(isGhConfigured(ghCfg) && ghCfg.auto) autoSyncOnBoot();
   const vb = document.getElementById('app-version-badge');
   if(vb) vb.textContent = APP_VERSION;
   if('serviceWorker' in navigator){

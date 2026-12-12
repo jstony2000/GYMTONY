@@ -18,7 +18,8 @@
 
 <header class="topbar">
   <div class="brand"><img src="./icons/logo-red-192x192.png" alt="Logo Gym Tony">GYM<span>TONY</span></div>
-  <div style="display:flex;align-items:center;gap:6px">
+  <div class="topbar-actions">
+    <button type="button" class="top-pill timer-toggle-pill" id="timer-toggle-pill" onclick="toggleTimerBar()" aria-expanded="false" aria-controls="timer-bar" aria-label="Mostrar u ocultar temporizador de descanso">⏱ Descanso</button>
     <button type="button" class="top-pill" id="sync-pill" onclick="manualQuickSync()" style="cursor:pointer;display:none" aria-label="Sincronizar con GitHub">☁</button>
     <div class="top-pill" id="today-label"></div>
   </div>
@@ -27,6 +28,18 @@
 <main>
 <!-- VISTA 1: INICIO (3 BLOQUES) -->
 <section id="view-home" aria-label="Grupos musculares">
+  <div id="home-onboarding" class="onboarding-card hidden" role="region" aria-label="Guía rápida de inicio">
+    <div class="onboarding-head">
+      <div class="onboarding-title">Empieza aquí en 3 pasos</div>
+      <button type="button" class="onboarding-close" onclick="dismissHomeOnboarding()" aria-label="Ocultar guía inicial">✕</button>
+    </div>
+    <ol class="onboarding-steps">
+      <li><strong>Elige un grupo muscular</strong> abajo o abre <strong>Hoy</strong> para montar tu rutina del día.</li>
+      <li><strong>Toca un ejercicio</strong> para registrar series, peso, repeticiones y activar el descanso automático.</li>
+      <li><strong>Pulsa Guardar</strong> en cada ejercicio para ver tu evolución en <strong>Progreso</strong>.</li>
+    </ol>
+  </div>
+
   <div class="blocks-grid">
     <button type="button" class="block-card block-red" onclick="openCategory('pecho')">
       <span class="block-badge" id="badge-pecho">0 hoy</span>
@@ -57,7 +70,7 @@
     <button type="button" class="back-btn" onclick="switchTab('home')">← Inicio</button>
     <div class="head-title" id="cat-header"></div>
     <div style="display:flex;gap:6px;align-items:center">
-      <button type="button" class="t-btn sel" style="padding:7px 10px;font-size:.74rem;font-weight:900" onclick="openLibraryForGroup(currentCat)">+ Biblioteca</button>
+      <button type="button" class="t-btn sel" style="padding:8px 10px;font-size:.78rem;font-weight:900" onclick="openLibraryForGroup(currentCat)">+ Biblioteca</button>
       <button type="button" class="add-ex-btn" onclick="openExModal(null)">+ Nuevo</button>
     </div>
   </div>
@@ -65,12 +78,12 @@
   <div class="tabs" id="sub-tabs" role="tablist"></div>
   <div class="list-tools-row">
     <div class="list-hint" id="list-order-hint">Mantén pulsado un ejercicio para moverlo de orden</div>
-    <button type="button" class="t-btn" id="list-plan-pill" style="padding:5px 10px;font-size:.72rem" onclick="groupRoutines.activeGroup=currentCat;switchTab('today')">Ver Hoy (0)</button>
+    <button type="button" class="t-btn" id="list-plan-pill" style="padding:6px 10px;font-size:.76rem" onclick="groupRoutines.activeGroup=currentCat;switchTab('today')">Ver Hoy (0)</button>
   </div>
   <div class="ex-list" id="ex-container"></div>
 </section>
 
-<!-- VISTA 3: REGISTRO RAPIDO DE SERIES -->
+<!-- VISTA 3: REGISTRO RÁPIDO DE SERIES -->
 <section id="view-detail" class="hidden" aria-label="Detalle del ejercicio">
   <div class="nav-head">
     <button type="button" class="back-btn" onclick="backToList()">← Volver</button>
@@ -143,11 +156,11 @@
   </div>
 </section>
 
-<!-- VISTA: SESION DE HOY (RUTINA PREDEFINIDA POR GRUPO) -->
+<!-- VISTA: SESIÓN DE HOY (RUTINA PREDEFINIDA POR GRUPO) -->
 <section id="view-today" class="hidden" aria-label="Sesión de hoy">
-  <div style="font-size:.76rem;color:var(--muted);font-weight:800;margin-bottom:7px;text-transform:uppercase;letter-spacing:.4px">1. Elige el grupo muscular de hoy</div>
+  <div class="section-step-hdr">1. Elige el grupo muscular de hoy <span class="step-sub-note">(puedes cambiarlo cuando quieras)</span></div>
   <div class="today-group-grid">
-    <button type="button" class="today-grp-btn grp-pecho active" id="tgrp-pecho" onclick="selectTodayRoutineGroup('pecho')">
+    <button type="button" class="today-grp-btn grp-pecho" id="tgrp-pecho" onclick="selectTodayRoutineGroup('pecho')">
       <span class="tg-name">Pecho + Tríceps</span>
       <span class="tg-cnt" id="tgrp-cnt-pecho">0 ejerc.</span>
     </button>
@@ -160,57 +173,65 @@
       <span class="tg-cnt" id="tgrp-cnt-espalda">0 ejerc.</span>
     </button>
     <button type="button" class="today-grp-btn grp-cardio" id="tgrp-cardio" onclick="selectTodayRoutineGroup('cardio')">
-      <span class="tg-name" style="color:#fbbf24">Cardio / Aeróbico</span>
+      <span class="tg-name" style="color:#fde68a">Cardio / Aeróbico</span>
       <span class="tg-cnt" id="tgrp-cnt-cardio">0 ejerc.</span>
     </button>
   </div>
 
   <div class="today-plan-card" id="today-plan-card">
     <div class="today-plan-head">
-      <div class="today-plan-title" id="plan-card-title">Rutina · Pecho + Tríceps</div>
+      <div class="today-plan-title" id="plan-card-title">Elige un grupo arriba</div>
       <div style="display:flex;gap:6px">
-        <button type="button" class="t-btn" style="padding:7px 11px;font-size:.76rem" onclick="openPlanModal()">+ Añadir</button>
-        <button type="button" id="plan-clear-btn" class="t-btn hidden" style="padding:7px 10px;font-size:.76rem" onclick="clearTodayPlan()">Vaciar</button>
+        <button type="button" id="plan-add-btn" class="t-btn" style="padding:7px 11px;font-size:.78rem" onclick="openPlanModal()">+ Añadir</button>
+        <button type="button" id="plan-clear-btn" class="t-btn hidden" style="padding:7px 10px;font-size:.78rem" onclick="clearTodayPlan()">Vaciar</button>
       </div>
     </div>
-    <div class="today-plan-sub" id="plan-card-sub">Sin ejercicios guardados en este grupo. Entra al grupo y pulsa "+ Hoy" o toca "+ Añadir".</div>
+    <div class="today-plan-sub" id="plan-card-sub"></div>
+    <div id="plan-empty-guide" class="empty-flow-box hidden">
+      <div class="empty-flow-title">Cómo completar tu sesión en 3 pasos:</div>
+      <ol class="empty-flow-steps">
+        <li><strong>Añade ejercicios</strong> a tu rutina con <em>+ Añadir</em> o pulsando <em>+ Hoy</em> desde cualquier grupo.</li>
+        <li><strong>Registra series, peso y descanso</strong> tocando cada ejercicio (al marcar ✓ salta el temporizador).</li>
+        <li><strong>Guarda y finaliza la sesión:</strong> cada ejercicio guardado se marca en verde y se suma a <em>Progreso</em>.</li>
+      </ol>
+    </div>
     <div class="plan-chips-list" id="plan-list-box"></div>
-    <button type="button" id="plan-start-btn" class="btn-full btn-save hidden" style="padding:11px" onclick="startNextPlannedExercise()">▶ Empezar / Siguiente ejercicio</button>
+    <button type="button" id="plan-start-btn" class="btn-full btn-save hidden" style="padding:12px" onclick="startNextPlannedExercise()">▶ Empezar / Siguiente ejercicio</button>
   </div>
 </section>
 
 <!-- VISTA: CARDIO Y CALENTAMIENTO -->
 <section id="view-cardio" class="hidden" aria-label="Cardio y calentamiento">
   <div class="nav-head">
-    <div class="head-title" style="color:#fbbf24">Cardio y Calentamiento</div>
+    <div class="head-title" style="color:#fde68a">Cardio y Calentamiento</div>
     <div style="display:flex;gap:6px;align-items:center">
-      <button type="button" class="t-btn sel" style="padding:7px 10px;font-size:.74rem;font-weight:900" onclick="openLibraryForGroup('cardio')">+ Biblioteca</button>
+      <button type="button" class="t-btn sel" style="padding:8px 10px;font-size:.78rem;font-weight:900" onclick="openLibraryForGroup('cardio')">+ Biblioteca</button>
       <button type="button" class="add-ex-btn" style="background:linear-gradient(180deg,#f59e0b,#d97706);color:#0f172a;font-weight:900" onclick="openNewCardioExercise()">+ Nuevo</button>
     </div>
   </div>
 
   <div class="list-tools-row">
     <div class="list-hint">Toca un ejercicio para configurar tiempo e intensidad o pulsa + Hoy</div>
-    <button type="button" class="t-btn" id="cardio-plan-pill" style="padding:5px 10px;font-size:.72rem" onclick="groupRoutines.activeGroup='cardio';switchTab('today')">Ver Hoy (0)</button>
+    <button type="button" class="t-btn" id="cardio-plan-pill" style="padding:6px 10px;font-size:.76rem" onclick="groupRoutines.activeGroup='cardio';switchTab('today')">Ver Hoy (0)</button>
   </div>
 
   <div class="ex-list" id="cardio-ex-container"></div>
 </section>
 
-<!-- VISTA: EJERCICIOS (BIBLIOTECA DE VÍDEOS POR SUBCARPETA) -->
+<!-- VISTA: EJERCICIOS (BIBLIOTECA DE VÍDEOS POR GRUPO MUSCULAR) -->
 <section id="view-videos" class="hidden" aria-label="Biblioteca de vídeos">
   <div class="nav-head">
-    <div class="head-title" style="color:#60a5fa">Ejercicios · Biblioteca</div>
+    <div class="head-title" style="color:#93c5fd">Ejercicios · Biblioteca</div>
     <span class="top-pill" id="vid-total-badge">0 vídeos</span>
   </div>
 
   <div id="vid-picker-banner" class="lib-picker-bar hidden">
     <div style="min-width:0;flex:1">
-      <div style="font-size:.78rem;font-weight:900;color:#bbf7d0" id="vid-picker-text">Añadiendo a grupo</div>
+      <div style="font-size:.82rem;font-weight:900;color:#bbf7d0" id="vid-picker-text">Añadiendo a grupo</div>
     </div>
     <div style="display:flex;gap:6px;align-items:center;flex-shrink:0">
-      <button type="button" id="vid-only-group-btn" class="t-btn" style="padding:6px 9px;font-size:.72rem;font-weight:800" onclick="togglePickerOnlyAssigned()">En grupo</button>
-      <button type="button" class="t-btn sel" style="padding:6px 10px;font-size:.74rem;font-weight:900" onclick="finishLibraryPicker()">✓ Listo</button>
+      <button type="button" id="vid-only-group-btn" class="t-btn" style="padding:6px 9px;font-size:.76rem;font-weight:800" onclick="togglePickerOnlyAssigned()">En grupo</button>
+      <button type="button" class="t-btn sel" style="padding:6px 10px;font-size:.78rem;font-weight:900" onclick="finishLibraryPicker()">✓ Listo</button>
     </div>
   </div>
 
@@ -218,11 +239,11 @@
     <img id="vid-group-logo" class="vid-hero-logo" src="./logos/PECHO.png" alt="Grupo muscular">
     <div style="min-width:0;flex:1">
       <div class="vid-hero-title" id="vid-banner-title">Todos los vídeos</div>
-      <div class="vid-hero-sub" id="vid-banner-sub">Selecciona un grupo para añadirlo a Inicio / Hoy</div>
+      <div class="vid-hero-sub" id="vid-banner-sub">Selecciona un grupo muscular para añadirlo a Inicio / Hoy</div>
     </div>
   </div>
 
-  <input type="search" id="vid-search-inp" class="search-box" placeholder="Buscar vídeo por nombre..." aria-label="Buscar vídeo por nombre" oninput="renderVideosLibrary()">
+  <input type="search" id="vid-search-inp" class="search-box" placeholder="Buscar ejercicio o vídeo por nombre..." aria-label="Buscar vídeo por nombre" oninput="renderVideosLibrary()">
 
   <div class="vid-sub-tabs" id="vid-sub-tabs"></div>
   <div class="ex-list" id="vid-list-container"></div>
@@ -268,77 +289,103 @@
   <div class="cfg-card">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
       <h3 style="margin:0">Versión instalada</h3>
-      <span id="app-version-badge" style="background:rgba(59,130,246,.2);color:#60a5fa;border:1px solid #3b82f6;padding:4px 10px;border-radius:10px;font-size:.82rem;font-weight:900">v3.8.0</span>
+      <span id="app-version-badge" style="background:rgba(59,130,246,.2);color:#93c5fd;border:1px solid #3b82f6;padding:4px 10px;border-radius:10px;font-size:.82rem;font-weight:900">v3.9.0</span>
     </div>
-    <p>Si subes cambios a GitHub y no aparecen, pulsa este botón. Tus entrenamientos, pesos y GIFs NO se borran.</p>
+    <p>Si publicas cambios y no aparecen, pulsa este botón. Tus entrenamientos, pesos y GIFs NO se borran.</p>
     <div class="cfg-btns">
       <button type="button" class="btn-full btn-add" onclick="forceAppUpdate()">Forzar actualización (Limpiar caché)</button>
-      <button type="button" class="btn-full" style="background:rgba(59,130,246,.16);border:1px solid #3b82f6;color:#93c5fd" onclick="clearMediaCache()">Vaciar caché de vídeos (sin borrar datos)</button>
+      <button type="button" class="btn-full" style="background:rgba(59,130,246,.16);border:1px solid #3b82f6;color:#bfdbfe" onclick="clearMediaCache()">Vaciar caché de vídeos (sin borrar datos)</button>
     </div>
   </div>
+
   <div class="cfg-card">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-      <h3 style="margin:0">Sincronización GitHub (Nube)</h3>
-      <span id="gh-status-badge" style="font-size:.72rem;font-weight:800;color:var(--muted)">Sin configurar</span>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:8px">
+      <h3 style="margin:0">Sincronización GitHub (Opcional)</h3>
+      <span id="gh-status-badge" style="font-size:.78rem;font-weight:800;color:var(--muted)">Sin configurar</span>
     </div>
-    <p>Guarda automáticamente tus entrenamientos, ejercicios nuevos y GIFs en tu repositorio para tener lo mismo en móvil y PC.</p>
+    <p>Opcional: sincroniza tus entrenamientos, ejercicios y medios personalizados entre móvil y PC usando tu propio <strong>repositorio privado</strong> de GitHub.</p>
 
     <div class="cfg-btns" style="margin-bottom:10px">
       <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener" class="btn-full btn-add" style="text-align:center;text-decoration:none;display:inline-block">1. Crear Token en GitHub ↗</a>
-      <button type="button" class="btn-full btn-add" onclick="toggleTokenGuide()">Ver guía pasos</button>
+      <button type="button" class="btn-full btn-add" onclick="toggleTokenGuide()">Ver / ocultar guía</button>
     </div>
 
-    <div id="gh-guide-box" style="background:#090d16;border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:12px;font-size:.78rem;line-height:1.45;color:#cbd5e1">
-      <div style="font-weight:900;color:#60a5fa;margin-bottom:6px;text-transform:uppercase">Pasos exactos en GitHub:</div>
-      <div style="margin-bottom:4px"><b>1.</b> Pulsa <b>Crear Token en GitHub ↗</b> arriba (inicia sesión si te lo pide).</div>
-      <div style="margin-bottom:4px"><b>2. Token name:</b> escribe <code style="color:#fbbf24">GymTony</code>.</div>
-      <div style="margin-bottom:4px"><b>3. Expiration:</b> elige <b>Custom</b> (máximo 1 año) para no renovarlo cada mes.</div>
-      <div style="margin-bottom:4px"><b>4. Repository access:</b> marca <b>Only select repositories</b> y elige <b>GYMTONY</b>.</div>
-      <div style="margin-bottom:4px"><b>5. Permissions → Repository permissions:</b> busca <b>Contents</b> y cámbialo de <i>No access</i> a <b>Read and write</b>.</div>
-      <div style="margin-bottom:4px"><b>6.</b> Baja del todo, pulsa <b>Generate token</b> (botón verde) y copia el código (<code style="color:#4ade80">github_pat_...</code>).</div>
-      <div><b>7.</b> Vuelve aquí y pulsa <b>2. Pegar y Probar</b> abajo.</div>
+    <div id="gh-guide-box" class="guide-box">
+      <div class="security-alert-box">
+        <div class="security-alert-title">Avisos importantes de seguridad y privacidad</div>
+        <ul>
+          <li><strong>No compartas este token con nadie:</strong> actúa como una contraseña con acceso de escritura a tu repositorio.</li>
+          <li><strong>Usa siempre un repositorio privado:</strong> evita exponer públicamente tu historial de entrenamientos y datos personales.</li>
+          <li><strong>Datos que se suben:</strong> historial de series, pesos y cardio (<code>gymtony_data.json</code>), tus rutinas de Hoy, ajustes de descanso y los GIFs/fotos personalizados (<code>ejercicios/custom_*</code>).</li>
+          <li><strong>Dónde se guarda el token:</strong> únicamente en local en este dispositivo (almacenamiento del navegador); nunca se envía a servidores de terceros.</li>
+          <li><strong>Cómo revocarlo:</strong> si dejas de usarlo o sospechas que se ha filtrado, entra en <em>GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens</em> y pulsa <strong>Delete / Revoke</strong>.</li>
+        </ul>
+      </div>
+
+      <div style="font-weight:900;color:#93c5fd;margin-bottom:6px;text-transform:uppercase">Pasos exactos en GitHub:</div>
+      <div style="margin-bottom:4px"><b>1.</b> Crea primero un <b>repositorio privado</b> en tu cuenta de GitHub (ej. <code style="color:#fde68a">mi-gym-privado</code>).</div>
+      <div style="margin-bottom:4px"><b>2.</b> Pulsa <b>Crear Token en GitHub ↗</b> arriba.</div>
+      <div style="margin-bottom:4px"><b>3. Token name:</b> escribe un nombre descriptivo (ej. <code style="color:#fde68a">GymSyncMovil</code>).</div>
+      <div style="margin-bottom:4px"><b>4. Expiration:</b> elige la caducidad más corta práctica (recomendado <b>30 o 90 días</b>).</div>
+      <div style="margin-bottom:4px"><b>5. Repository access:</b> marca <b>Only select repositories</b> y elige únicamente tu repositorio privado.</div>
+      <div style="margin-bottom:4px"><b>6. Permissions → Repository permissions:</b> busca <b>Contents</b> y cámbialo de <i>No access</i> a <b>Read and write</b>.</div>
+      <div style="margin-bottom:4px"><b>7.</b> Pulsa <b>Generate token</b>, copia el código (<code style="color:#86efac">github_pat_...</code>), rellena tus datos abajo y pulsa <b>2. Pegar y Probar</b>.</div>
     </div>
 
-    <label class="field-lbl" for="gh-owner">Usuario GitHub</label>
-    <input type="text" id="gh-owner" class="field-inp" placeholder="jstony2000">
+    <label class="field-lbl" for="gh-owner">Tu usuario de GitHub</label>
+    <input type="text" id="gh-owner" class="field-inp" placeholder="Ej: tu-usuario" oninput="updateGhControlsState()">
     <div style="display:grid;grid-template-columns:2fr 1fr;gap:8px">
       <div>
-        <label class="field-lbl" for="gh-repo">Repositorio</label>
-        <input type="text" id="gh-repo" class="field-inp" placeholder="GYMTONY">
+        <label class="field-lbl" for="gh-repo">Tu repositorio privado</label>
+        <input type="text" id="gh-repo" class="field-inp" placeholder="Ej: mi-gym-privado" oninput="updateGhControlsState()">
       </div>
       <div>
         <label class="field-lbl" for="gh-branch">Rama</label>
-        <input type="text" id="gh-branch" class="field-inp" placeholder="main">
+        <input type="text" id="gh-branch" class="field-inp" placeholder="Ej: main" oninput="updateGhControlsState()">
       </div>
     </div>
     <label class="field-lbl" for="gh-token">Token personal (PAT)</label>
     <div style="display:flex;gap:6px">
-      <input type="password" id="gh-token" class="field-inp" placeholder="github_pat_... o ghp_..." style="flex:1">
-      <button type="button" class="t-btn" onclick="toggleTokenVisibility()" aria-label="Mostrar u ocultar token" title="Mostrar/Ocultar" style="padding:0 12px;font-size:.9rem">👁</button>
+      <input type="password" id="gh-token" class="field-inp" placeholder="github_pat_... o ghp_..." style="flex:1" oninput="updateGhControlsState()">
+      <button type="button" class="t-btn" onclick="toggleTokenVisibility()" aria-label="Mostrar u ocultar token" title="Mostrar/Ocultar" style="padding:0 12px;font-size:.95rem">👁</button>
     </div>
-    <label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:.82rem;font-weight:700;cursor:pointer">
-      <input type="checkbox" id="gh-auto" style="width:18px;height:18px;accent-color:var(--ok)">
-      Sincronizar automáticamente al abrir y guardar
+    <label id="gh-auto-wrap" class="gh-auto-label">
+      <input type="checkbox" id="gh-auto" style="width:18px;height:18px;accent-color:var(--ok)" disabled>
+      <span>Sincronizar automáticamente al abrir y guardar (requiere configuración válida)</span>
     </label>
-    <div id="gh-last-sync" style="font-size:.74rem;color:var(--muted);margin-top:8px"></div>
+    <div id="gh-last-sync" class="sync-meta-line">Sin configurar · Funcionando 100 % en local</div>
     <div class="cfg-btns" style="margin-top:12px">
       <button type="button" class="btn-full btn-save" onclick="pasteAndTestToken()">2. Pegar y Probar</button>
       <button type="button" class="btn-full btn-add" onclick="saveGhConfig(true)">Guardar</button>
     </div>
     <div class="cfg-btns" style="margin-top:8px">
-      <button type="button" class="btn-full btn-add" onclick="pushToGitHub(true)">↑ Subir a GitHub</button>
-      <button type="button" class="btn-full btn-add" onclick="pullFromGitHub(true)">↓ Bajar de GitHub</button>
+      <button type="button" id="gh-push-btn" class="btn-full btn-add" onclick="requestManualPush()" disabled>↑ Subir a GitHub</button>
+      <button type="button" id="gh-pull-btn" class="btn-full btn-add" onclick="requestManualPull()" disabled>↓ Bajar de GitHub</button>
     </div>
   </div>
+
   <div class="cfg-card">
-    <h3>Copia de seguridad completa</h3>
-    <p>Incluye todo: tus pesos, repeticiones, ejercicios nuevos, cambios de grupo y los GIF/fotos que hayas subido desde el móvil.</p>
+    <h3>Copia de seguridad (JSON)</h3>
+    <p>Incluye todo: historial de entrenamientos, pesos, repeticiones, rutinas de Hoy, cardio, ejercicios nuevos y GIFs/fotos subidos desde este dispositivo.</p>
     <div class="cfg-btns">
-      <button type="button" class="btn-full btn-add" onclick="exportBackup()">Exportar Todo</button>
-      <button type="button" class="btn-full btn-add" onclick="document.getElementById('impFile').click()">Importar Copia</button>
-      <input type="file" id="impFile" accept=".json" class="hidden" onchange="importBackup(event)">
+      <button type="button" class="btn-full btn-add" onclick="requestExportBackup()">Exportar copia (JSON)</button>
+      <button type="button" class="btn-full btn-add" onclick="document.getElementById('impFile').click()">Importar copia</button>
+      <input type="file" id="impFile" accept=".json" class="hidden" onchange="handleImportFileSelected(event)">
     </div>
   </div>
+
+  <div class="cfg-card">
+    <h3>Privacidad y almacenamiento</h3>
+    <ul class="privacy-list">
+      <li><strong>Uso 100 % local sin token:</strong> si no configuras GitHub, todos tus datos se guardan solo en este dispositivo (<code>localStorage</code> e <code>IndexedDB</code> del navegador).</li>
+      <li><strong>En la nube (solo si lo activas):</strong> únicamente se sincroniza con el repositorio privado de GitHub que configures arriba.</li>
+      <li><strong>Qué contiene la copia JSON:</strong> tu historial completo de entrenamientos, pesos, notas, rutinas, cardio y medios personalizados. Guárdala en un lugar privado.</li>
+    </ul>
+    <div class="cfg-btns" style="margin-top:10px">
+      <button type="button" class="btn-full btn-danger" onclick="requestClearLocalGymData()">Borrar datos locales de este dispositivo</button>
+    </div>
+  </div>
+
   <div class="cfg-card">
     <h3>Descanso por defecto</h3>
     <p>Se activa automáticamente cada vez que marcas el check ✓ de una serie completada.</p>
@@ -351,6 +398,18 @@
   </div>
 </section>
 </main>
+
+<!-- MODAL CONFIRMACIÓN SEGURA (SYNC / EXPORT / IMPORT / BORRAR LOCAL) -->
+<div id="confirm-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-modal-title" onclick="closeConfirmModal()">
+  <div class="modal-card" onclick="event.stopPropagation()">
+    <h3 id="confirm-modal-title">Confirmar acción</h3>
+    <div id="confirm-modal-body" class="confirm-modal-body"></div>
+    <div class="action-row" style="margin-top:14px">
+      <button type="button" class="btn-full btn-add" onclick="closeConfirmModal()">Cancelar</button>
+      <button type="button" id="confirm-modal-ok" class="btn-full btn-save">Confirmar</button>
+    </div>
+  </div>
+</div>
 
 <!-- MODAL CREAR / EDITAR / MOVER EJERCICIO Y SUBIR GIF -->
 <div id="ex-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title" onclick="closeExModal()">
@@ -400,25 +459,25 @@
   </defs>
 </svg>
 
-<!-- MODAL PLANIFICAR / ORDENAR SESION DE HOY -->
+<!-- MODAL PLANIFICAR / ORDENAR SESIÓN DE HOY -->
 <div id="plan-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="plan-modal-title" onclick="closePlanModal()">
   <div class="modal-card" onclick="event.stopPropagation()">
     <h3 id="plan-modal-title">Sesión de hoy (orden)</h3>
-    <div style="font-size:.76rem;color:var(--muted);margin-bottom:8px">Elige ejercicios de uno o varios grupos y ordénalos con ↑ y ↓.</div>
+    <div style="font-size:.82rem;color:var(--muted);margin-bottom:8px">Elige ejercicios de uno o varios grupos y ordénalos con ↑ y ↓.</div>
 
     <div class="field-lbl" style="margin-top:4px">Orden actual hoy (<span id="plan-sel-count">0</span>)</div>
     <div id="plan-modal-selected" class="plan-chips-list"></div>
 
     <label class="field-lbl" for="plan-cat-filter">Añadir ejercicios (cualquier grupo)</label>
     <div style="display:flex;gap:6px;margin-bottom:8px">
-      <select id="plan-cat-filter" class="field-sel" style="width:auto;flex:1;padding:8px 10px;font-size:.82rem" onchange="renderPlanPicker()">
+      <select id="plan-cat-filter" class="field-sel" style="width:auto;flex:1;padding:8px 10px;font-size:.84rem" onchange="renderPlanPicker()">
         <option value="all">Todos los grupos</option>
         <option value="pecho">Pecho + Tríceps</option>
         <option value="pierna">Pierna + Hombro</option>
         <option value="espalda">Espalda + Bíceps</option>
         <option value="cardio">Cardio / Aeróbico</option>
       </select>
-      <input type="search" id="plan-search-inp" class="field-inp" style="flex:1.2;margin:0;padding:8px 10px;font-size:.82rem" placeholder="Buscar..." aria-label="Buscar ejercicio para añadir" oninput="renderPlanPicker()">
+      <input type="search" id="plan-search-inp" class="field-inp" style="flex:1.2;margin:0;padding:8px 10px;font-size:.84rem" placeholder="Buscar..." aria-label="Buscar ejercicio para añadir" oninput="renderPlanPicker()">
     </div>
     <div id="plan-picker-list" style="max-height:220px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;background:#090d16;border:1px solid var(--border);border-radius:12px;padding:8px"></div>
 
@@ -440,21 +499,24 @@
     <video id="fs-media-video" class="hidden perfil-original" style="width:100%;max-width:100vw;max-height:76vh;object-fit:contain;border-radius:14px;background:#090d16;transition:transform .2s ease,filter .2s ease;transform-origin:center center" autoplay loop muted playsinline></video>
   </div>
   <div class="fs-media-bar" onclick="event.stopPropagation()">
-    <button type="button" id="fs-profile-btn" class="t-btn sel" style="padding:9px 12px;font-size:.78rem" onclick="cycleFsProfile()">Contraste: Normal</button>
-    <button type="button" id="fs-zoom-btn" class="t-btn" style="padding:9px 12px;font-size:.78rem" onclick="cycleFsZoom()">Zoom: 2x</button>
-    <button type="button" class="t-btn" style="padding:9px 14px;font-size:.78rem" onclick="closeFullscreenMedia()">Volver</button>
+    <button type="button" id="fs-profile-btn" class="t-btn sel" style="padding:9px 12px;font-size:.82rem" onclick="cycleFsProfile()">Contraste: Normal</button>
+    <button type="button" id="fs-zoom-btn" class="t-btn" style="padding:9px 12px;font-size:.82rem" onclick="cycleFsZoom()">Zoom: 2x</button>
+    <button type="button" class="t-btn" style="padding:9px 14px;font-size:.82rem" onclick="closeFullscreenMedia()">Volver</button>
   </div>
 </div>
 
-<!-- TEMPORIZADOR FLOTANTE -->
-<div class="timer-bar" id="timer-bar" role="region" aria-label="Temporizador de descanso">
-  <div class="timer-clock" id="timer-display">01:30</div>
+<!-- TEMPORIZADOR FLOTANTE MINIMIZABLE (OCULTO HASTA INICIAR O ABRIR) -->
+<div class="timer-bar hidden" id="timer-bar" role="region" aria-label="Temporizador de descanso">
+  <div class="timer-left">
+    <div class="timer-clock" id="timer-display">01:30</div>
+  </div>
   <div class="timer-presets">
     <button type="button" class="t-btn" id="p-60" onclick="startTimer(60)">60s</button>
     <button type="button" class="t-btn sel" id="p-90" onclick="startTimer(90)">90s</button>
     <button type="button" class="t-btn" id="p-120" onclick="startTimer(120)">2m</button>
     <button type="button" class="t-btn" id="p-180" onclick="startTimer(180)">3m</button>
-    <button type="button" class="t-btn stop" onclick="stopTimer()">Stop</button>
+    <button type="button" class="t-btn stop" id="timer-stop-btn" onclick="stopTimer()" disabled>Parar</button>
+    <button type="button" class="t-btn timer-min-btn" onclick="hideTimerBar()" aria-label="Minimizar temporizador" title="Minimizar temporizador">▾</button>
   </div>
 </div>
 
@@ -463,28 +525,28 @@
   <div class="bottom-nav-inner">
     <button type="button" class="nav-item active" id="nav-home" onclick="switchTab('home')">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
-      Inicio
+      <span>Inicio</span>
     </button>
-    <button type="button" class="nav-item" id="nav-today" onclick="groupRoutines.activeGroup=currentCat;switchTab('today')">
+    <button type="button" class="nav-item" id="nav-today" onclick="switchTab('today')">
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="3" ry="3"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><polyline points="9 15 11 17 15 13"/></svg>
-      Hoy
+      <span>Hoy</span>
       <span id="nav-today-badge" class="nav-badge-dot hidden">0</span>
     </button>
     <button type="button" class="nav-item nav-cardio" id="nav-cardio" onclick="switchTab('cardio')">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
-      Cardio
+      <span>Cardio</span>
     </button>
     <button type="button" class="nav-item" id="nav-videos" onclick="switchTab('videos')">
       <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-      Ejercicios
+      <span>Ejercicios</span>
     </button>
     <button type="button" class="nav-item" id="nav-progress" onclick="switchTab('progress')">
       <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-      Progreso
+      <span>Progreso</span>
     </button>
     <button type="button" class="nav-item" id="nav-settings" onclick="switchTab('settings')">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-      Ajustes
+      <span>Ajustes</span>
     </button>
   </div>
 </nav>
