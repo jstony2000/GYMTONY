@@ -1,4 +1,4 @@
-const CACHE = 'gymtony-pro-v3.9.0';
+const CACHE = 'gymtony-pro-v3.9.1';
 const MEDIA_CACHE = 'gymtony-media-v1';
 const MAX_MEDIA_ITEMS = 50;
 
@@ -27,7 +27,9 @@ async function trimCache(cacheName, maxItems) {
 }
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)));
+  e.waitUntil(
+    caches.open(CACHE).then(c => c.addAll(CORE.map(u => new Request(u, { cache: 'no-cache' }))))
+  );
   self.skipWaiting();
 });
 
@@ -44,6 +46,10 @@ self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
   if (url.hostname === 'api.github.com' || url.hostname === 'raw.githubusercontent.com') return;
+  if (url.pathname.endsWith('/version.json')) {
+    e.respondWith(fetch(e.request, { cache: 'no-store' }));
+    return;
+  }
 
   const isAppShell = e.request.mode === 'navigate' ||
     url.pathname.endsWith('/') ||

@@ -26,6 +26,13 @@
 </header>
 
 <main>
+<div id="auto-update-banner" class="auto-update-banner hidden" role="status" aria-live="polite">
+  <div class="auto-update-banner-text" id="auto-update-banner-text"></div>
+  <div class="auto-update-banner-actions">
+    <button type="button" id="auto-update-banner-btn" class="auto-update-btn" onclick="applyPendingUpdateFromBanner()">Actualizar</button>
+    <button type="button" class="auto-update-dismiss" onclick="dismissUpdateBanner()" aria-label="Ocultar aviso de actualización">✕</button>
+  </div>
+</div>
 <!-- VISTA 1: INICIO (3 BLOQUES) -->
 <section id="view-home" aria-label="Grupos musculares">
   <div id="home-onboarding" class="onboarding-card hidden" role="region" aria-label="Guía rápida de inicio">
@@ -287,12 +294,14 @@
 <!-- VISTA 5: AJUSTES Y COPIA DE SEGURIDAD -->
 <section id="view-settings" class="hidden" aria-label="Ajustes">
   <div class="cfg-card">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px">
       <h3 style="margin:0">Versión instalada</h3>
-      <span id="app-version-badge" style="background:rgba(59,130,246,.2);color:#93c5fd;border:1px solid #3b82f6;padding:4px 10px;border-radius:10px;font-size:.82rem;font-weight:900">v3.9.0</span>
+      <span id="app-version-badge" style="background:rgba(59,130,246,.2);color:#93c5fd;border:1px solid #3b82f6;padding:4px 10px;border-radius:10px;font-size:.82rem;font-weight:900">v3.9.1</span>
     </div>
-    <p>Si publicas cambios y no aparecen, pulsa este botón. Tus entrenamientos, pesos y GIFs NO se borran.</p>
+    <p>La app busca nuevas versiones automáticamente al abrirla. Tus entrenamientos, pesos y GIFs NO se borran.</p>
+    <div id="update-status-text" class="update-status-text hidden" role="status" aria-live="polite"></div>
     <div class="cfg-btns">
+      <button type="button" id="btn-check-update" class="btn-full btn-check-update" onclick="handleCheckUpdateClick()">Buscar actualización</button>
       <button type="button" class="btn-full btn-add" onclick="forceAppUpdate()">Forzar actualización (Limpiar caché)</button>
       <button type="button" class="btn-full" style="background:rgba(59,130,246,.16);border:1px solid #3b82f6;color:#bfdbfe" onclick="clearMediaCache()">Vaciar caché de vídeos (sin borrar datos)</button>
     </div>

@@ -1,4 +1,5 @@
-const APP_VERSION = 'v3.9.0';
+const APP_VERSION = 'v3.9.1';
+const APP_VERSION_CODE = 391;
 
 /* Seguridad: escapar texto antes de meterlo en innerHTML */
 function esc(v){
@@ -2741,6 +2742,226 @@ function manualQuickSync(){
   requestManualPull();
 }
 
+const UPDATE_COOLDOWN_MS = 5 * 60 * 1000;
+let availableUpdate = null;
+let autoUpdateAttemptedCode = -1;
+let lastUpdateCheckAtMs = 0;
+let isCheckingUpdate = false;
+let isApplyingUpdate = false;
+let updateBannerDismissed = false;
+
+function isBusyTraining(){
+  if(timerInt) return true;
+  const modals = ['ex-modal', 'plan-modal', 'confirm-modal', 'fs-media-modal'];
+  return modals.some(id => {
+    const el = document.getElementById(id);
+    return el && !el.classList.contains('hidden');
+  });
+}
+
+function setUpdateStatusUI(text, tone, show = true){
+  const el = document.getElementById('update-status-text');
+  if(!el) return;
+  el.classList.remove('is-ok', 'is-info', 'is-warn', 'is-err', 'hidden');
+  if(!show || !text){
+    el.classList.add('hidden');
+    el.textContent = '';
+    return;
+  }
+  if(tone) el.classList.add('is-' + tone);
+  el.textContent = text;
+}
+
+function setUpdateBannerUI(text, { show = true, isInfo = false, showAction = true, actionLabel = 'Actualizar', actionDisabled = false } = {}){
+  const banner = document.getElementById('auto-update-banner');
+  const txtEl = document.getElementById('auto-update-banner-text');
+  const btnEl = document.getElementById('auto-update-banner-btn');
+  if(!banner || !txtEl || !btnEl) return;
+  if(!show || (updateBannerDismissed && !isApplyingUpdate)){
+    banner.classList.add('hidden');
+    return;
+  }
+  banner.classList.remove('hidden', 'is-info');
+  if(isInfo) banner.classList.add('is-info');
+  txtEl.textContent = text || '';
+  btnEl.textContent = actionLabel;
+  btnEl.disabled = !!actionDisabled;
+  btnEl.classList.toggle('hidden', !showAction);
+}
+
+function resetCheckUpdateButton(){
+  const btn = document.getElementById('btn-check-update');
+  if(!btn) return;
+  btn.textContent = 'Buscar actualización';
+  btn.classList.remove('is-ready');
+  btn.disabled = false;
+}
+
+function dismissUpdateBanner(){
+  updateBannerDismissed = true;
+  const banner = document.getElementById('auto-update-banner');
+  if(banner) banner.classList.add('hidden');
+}
+
+function applyPendingUpdateFromBanner(){
+  if(availableUpdate && !isApplyingUpdate){
+    applyAppUpdate(availableUpdate);
+  }
+}
+
+function handleCheckUpdateClick(){
+  if(isCheckingUpdate || isApplyingUpdate) return;
+  if(availableUpdate){
+    applyAppUpdate(availableUpdate);
+  } else {
+    checkForAppUpdate({ silent: false, autoInstall: true });
+  }
+}
+
+function parseVersionNumber(verStr){
+  const parts = String(verStr || '').replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
+  return (parts[0] || 0) * 10000 + (parts[1] || 0) * 100 + (parts[2] || 0);
+}
+
+async function checkForAppUpdate({ silent = false, autoInstall = true } = {}){
+  if(isCheckingUpdate || isApplyingUpdate) return;
+  isCheckingUpdate = true;
+  lastUpdateCheckAtMs = Date.now();
+  const btn = document.getElementById('btn-check-update');
+
+  if(!silent){
+    if(btn) btn.disabled = true;
+    setUpdateStatusUI('Comprobando si hay una versión nueva...', '', true);
+  }
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 7000);
+
+  try{
+    const res = await fetch('./version.json?t=' + Date.now(), {
+      cache: 'no-store',
+      signal: controller.signal
+    });
+    clearTimeout(timeoutId);
+
+    if(!res.ok){
+      const msg = res.status === 404
+        ? 'Aún no hay información de versión publicada.'
+        : `No se pudo comprobar actualizaciones (HTTP ${res.status}).`;
+      if(!silent) setUpdateStatusUI(msg, 'warn', true);
+      resetCheckUpdateButton();
+      return;
+    }
+
+    const data = await res.json();
+    const remoteCode = Number(data.versionCode || 0);
+    const remoteName = String(data.versionName || '').trim().replace(/^v/i, '');
+    const notes = String(data.notes || '').trim();
+    const isNewer = (remoteCode > 0 && remoteCode > APP_VERSION_CODE) ||
+      (remoteName && parseVersionNumber(remoteName) > parseVersionNumber(APP_VERSION));
+
+    if(isNewer){
+      const labelVer = remoteName || ('build ' + remoteCode);
+      availableUpdate = { versionCode: remoteCode || parseVersionNumber(remoteName), versionName: labelVer, notes };
+      updateBannerDismissed = false;
+
+      const notesSuffix = notes ? ` · ${notes}` : '';
+      setUpdateStatusUI(`✨ Nueva versión v${labelVer} disponible.${notesSuffix}`, 'ok', true);
+      if(btn){
+        btn.textContent = `Actualizar a v${labelVer}`;
+        btn.classList.add('is-ready');
+        btn.disabled = false;
+      }
+      setUpdateBannerUI(`✨ Nueva versión v${labelVer} disponible.${notesSuffix}`, {
+        show: true,
+        isInfo: false,
+        showAction: true,
+        actionLabel: `Actualizar`
+      });
+
+      const vb = document.getElementById('app-version-badge');
+      if(vb) vb.textContent = `${APP_VERSION} · Nueva v${labelVer}`;
+
+      if(autoInstall && autoUpdateAttemptedCode !== availableUpdate.versionCode && !isBusyTraining()){
+        autoUpdateAttemptedCode = availableUpdate.versionCode;
+        isCheckingUpdate = false;
+        await applyAppUpdate(availableUpdate);
+        return;
+      }
+    } else {
+      availableUpdate = null;
+      const vb = document.getElementById('app-version-badge');
+      if(vb) vb.textContent = `${APP_VERSION} · Al día ✓`;
+      resetCheckUpdateButton();
+      setUpdateBannerUI('', { show: false });
+      if(silent){
+        setUpdateStatusUI('', '', false);
+      } else {
+        setUpdateStatusUI(`✅ Tienes la última versión (${APP_VERSION}, build ${APP_VERSION_CODE}).`, 'ok', true);
+      }
+    }
+  }catch(e){
+    clearTimeout(timeoutId);
+    if(!silent){
+      setUpdateStatusUI('Sin conexión o error comprobando versión.', 'warn', true);
+    }
+    resetCheckUpdateButton();
+  }finally{
+    isCheckingUpdate = false;
+    if(btn && !isApplyingUpdate) btn.disabled = false;
+  }
+}
+
+async function applyAppUpdate(info){
+  if(isApplyingUpdate) return;
+  isApplyingUpdate = true;
+  updateBannerDismissed = false;
+  const verLabel = info && info.versionName ? `v${info.versionName}` : 'nueva versión';
+  const btn = document.getElementById('btn-check-update');
+  if(btn) btn.disabled = true;
+
+  const coreAssets = ['./index.html', './styles.css', './app.js', './manifest.json', './videos_catalog.json'];
+  try{
+    for(let i = 0; i < coreAssets.length; i++){
+      const pct = Math.round((i / coreAssets.length) * 100);
+      const msg = `⬇️ Actualización automática: descargando ${verLabel}... ${pct}%`;
+      setUpdateStatusUI(msg, 'info', true);
+      setUpdateBannerUI(msg, { show: true, isInfo: true, showAction: false });
+      await fetch(coreAssets[i] + '?upd=' + Date.now(), { cache: 'no-store' }).catch(() => {});
+    }
+
+    setUpdateStatusUI(`⬇️ Actualización automática: aplicando ${verLabel}... 100%`, 'info', true);
+    setUpdateBannerUI(`⬇️ Actualizando a ${verLabel}...`, { show: true, isInfo: true, showAction: false });
+
+    if('serviceWorker' in navigator){
+      const regs = await navigator.serviceWorker.getRegistrations();
+      for(const r of regs){
+        await r.update().catch(() => {});
+        await r.unregister().catch(() => {});
+      }
+    }
+    if('caches' in window){
+      const keys = await caches.keys();
+      for(const k of keys){
+        if(!k.startsWith('gymtony-media')) await caches.delete(k);
+      }
+    }
+
+    setUpdateStatusUI(`✅ ${verLabel} lista. Reiniciando app...`, 'ok', true);
+    window.location.replace(window.location.pathname + '?v=' + Date.now());
+  }catch(e){
+    isApplyingUpdate = false;
+    if(btn) btn.disabled = false;
+    setUpdateStatusUI('No se pudo aplicar la actualización automática. Usa "Forzar actualización".', 'err', true);
+    setUpdateBannerUI(`⚠️ Error actualizando a ${verLabel}. Pulsa para reintentar.`, {
+      show: true,
+      isInfo: false,
+      showAction: true,
+      actionLabel: 'Reintentar'
+    });
+  }
+}
+
 async function forceAppUpdate(){
   showToast('Actualizando...');
   try{
@@ -2815,7 +3036,13 @@ window.addEventListener('popstate', async (e) => {
     }).catch(()=>{});
     let refreshing = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if(!refreshing){ refreshing = true; window.location.reload(); }
+      if(!isApplyingUpdate && !refreshing){ refreshing = true; window.location.reload(); }
     });
   }
+  setTimeout(() => checkForAppUpdate({ silent: true, autoInstall: true }), 400);
+  document.addEventListener('visibilitychange', () => {
+    if(document.visibilityState === 'visible' && (Date.now() - lastUpdateCheckAtMs) >= UPDATE_COOLDOWN_MS){
+      checkForAppUpdate({ silent: true, autoInstall: true });
+    }
+  });
 })();
