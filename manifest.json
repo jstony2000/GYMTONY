@@ -1,4 +1,5 @@
 {
+  "id": "./index.html",
   "name": "GYM TONY PRO",
   "short_name": "GymTony",
   "start_url": "./index.html",
@@ -6,6 +7,29 @@
   "background_color": "#0f172a",
   "theme_color": "#0f172a",
   "orientation": "portrait",
+  "shortcuts": [
+    {
+      "name": "Rutina de Hoy",
+      "short_name": "Hoy",
+      "description": "Abrir el plan de entrenamiento de hoy",
+      "url": "./index.html?tab=today",
+      "icons": [{ "src": "./icons/logo-red-192x192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Cardio",
+      "short_name": "Cardio",
+      "description": "Registrar sesión de cardio",
+      "url": "./index.html?tab=cardio",
+      "icons": [{ "src": "./icons/logo-red-192x192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Progreso",
+      "short_name": "Progreso",
+      "description": "Ver evolución e historial",
+      "url": "./index.html?tab=progress",
+      "icons": [{ "src": "./icons/logo-red-192x192.png", "sizes": "192x192" }]
+    }
+  ],
   "icons": [
     {
       "src": "./icons/logo-red-192x192.png",

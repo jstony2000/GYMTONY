@@ -1,5 +1,5 @@
-const APP_VERSION = 'v3.9.1';
-const APP_VERSION_CODE = 391;
+const APP_VERSION = 'v3.9.2';
+const APP_VERSION_CODE = 392;
 
 /* Seguridad: escapar texto antes de meterlo en innerHTML */
 function esc(v){
@@ -2143,6 +2143,21 @@ function setDefaultRest(sec){
   showToast(`Descanso fijado en ${cfg.rest}s ✓`);
 }
 
+let timerWakeLock = null;
+async function acquireTimerWakeLock(){
+  try{
+    if('wakeLock' in navigator && !timerWakeLock && document.visibilityState === 'visible'){
+      timerWakeLock = await navigator.wakeLock.request('screen');
+      timerWakeLock.addEventListener('release', () => { timerWakeLock = null; });
+    }
+  }catch(e){}
+}
+function releaseTimerWakeLock(){
+  try{
+    if(timerWakeLock){ timerWakeLock.release().catch(()=>{}); timerWakeLock = null; }
+  }catch(e){}
+}
+
 function startTimer(sec){
   timeLeft = sec;
   timerBarVisible = true;
@@ -2151,6 +2166,7 @@ function startTimer(sec){
     if(el) el.classList.toggle('sel', v===sec);
   });
   clearInterval(timerInt);
+  acquireTimerWakeLock();
   const disp = document.getElementById('timer-display');
   disp.textContent = fmtTime(timeLeft);
   const endAt = Date.now() + sec*1000;
@@ -2161,7 +2177,9 @@ function startTimer(sec){
     if(timeLeft<=0){
       clearInterval(timerInt);
       timerInt = null;
+      releaseTimerWakeLock();
       beep();
+      try{ if(navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 300]); }catch(e){}
       showToast('¡Tiempo de descanso terminado!');
       syncRestUI();
     }
@@ -2172,6 +2190,7 @@ function startTimer(sec){
 function stopTimer(){
   clearInterval(timerInt);
   timerInt = null;
+  releaseTimerWakeLock();
   syncRestUI();
 }
 
@@ -2620,14 +2639,27 @@ async function ghPutFile(path, base64Content, message){
   return await res.json();
 }
 
+const PENDING_SYNC_KEY = 'gymtony_pending_sync_v1';
+let hasPendingSync = localStorage.getItem(PENDING_SYNC_KEY) === '1';
+function setPendingSync(flag){
+  hasPendingSync = !!flag;
+  try{
+    if(hasPendingSync) localStorage.setItem(PENDING_SYNC_KEY, '1');
+    else localStorage.removeItem(PENDING_SYNC_KEY);
+  }catch(e){}
+}
+
 let pushDebounce = null;
 function touchLocalAndSync(){
   localUpdatedAt = Date.now();
   localStorage.setItem(TS_KEY, String(localUpdatedAt));
   if(isGhConfigured(ghCfg) && ghCfg.auto){
-    setSyncStatus('pending', 'Pendiente de subir');
+    setPendingSync(true);
+    setSyncStatus('pending', navigator.onLine ? 'Pendiente de subir' : 'Sin red · pendiente');
     clearTimeout(pushDebounce);
-    pushDebounce = setTimeout(() => pushToGitHub(false), 4000);
+    if(navigator.onLine){
+      pushDebounce = setTimeout(() => pushToGitHub(false), 4000);
+    }
   } else if(isGhConfigured(ghCfg)){
     setSyncStatus('pending', 'Cambios locales sin subir');
   }
@@ -2636,6 +2668,12 @@ function touchLocalAndSync(){
 async function pushToGitHub(manual){
   if(!isGhConfigured(ghCfg)){
     if(manual) showToast('Configura tu repositorio y Token de GitHub primero');
+    return;
+  }
+  if(!navigator.onLine){
+    setPendingSync(true);
+    setSyncStatus('pending', 'Sin red · pendiente');
+    if(manual) showToast('Sin conexión. Se subirá al recuperar red.');
     return;
   }
   if(isSyncing){ clearTimeout(pushDebounce); pushDebounce = setTimeout(() => pushToGitHub(manual), 3000); return; }
@@ -2666,11 +2704,13 @@ async function pushToGitHub(manual){
     syncCardioLogsCache();
     const payload = { version: APP_VERSION, updatedAt: localUpdatedAt, logs, exercises, cfg, groupRoutines, cardioLogs, mediaPrefs };
     await ghPutFile('gymtony_data.json', utf8ToBase64(JSON.stringify(payload)), 'GymTony sync ' + todayStr());
+    setPendingSync(false);
     setSyncStatus('ok', 'Sincronizado');
     if(manual) showToast('Subido a GitHub ✓');
   }catch(err){
     console.error(err);
-    setSyncStatus('err', 'Error sync');
+    setPendingSync(true);
+    setSyncStatus('err', 'Error sync (reintentará)');
     if(manual) showToast('Error al subir: ' + err.message);
   }finally{
     isSyncing = false;
@@ -3016,7 +3056,16 @@ window.addEventListener('popstate', async (e) => {
 });
 
 (async function boot(){
-  pushOrReplaceHistory({gymView:'home'}, false);
+  const urlParams = new URLSearchParams(window.location.search);
+  const startTab = urlParams.get('tab');
+  if(urlParams.has('v') || urlParams.has('tab')){
+    try{ history.replaceState({gymView: startTab || 'home'}, '', window.location.pathname); }catch(e){}
+  }
+  if(startTab && ['today','cardio','videos','progress','settings'].includes(startTab)){
+    renderTabDirect(startTab);
+  } else {
+    pushOrReplaceHistory({gymView:'home'}, false);
+  }
   document.getElementById('today-label').textContent = new Date().toLocaleDateString('es-ES',{weekday:'short',day:'numeric',month:'short'}).toUpperCase();
   await initMediaDB();
   await hydrateMediaCache();
@@ -3026,8 +3075,11 @@ window.addEventListener('popstate', async (e) => {
   renderHomeOnboarding();
   updateBadges();
   renderTodayPlanCard();
-  setSyncStatus('idle', isGhConfigured(ghCfg) ? 'Conectado' : 'Sin configurar');
-  if(isGhConfigured(ghCfg) && ghCfg.auto) autoSyncOnBoot();
+  setSyncStatus('idle', isGhConfigured(ghCfg) ? (hasPendingSync ? 'Pendiente de subir' : 'Conectado') : 'Sin configurar');
+  if(isGhConfigured(ghCfg) && ghCfg.auto){
+    if(hasPendingSync && navigator.onLine) pushToGitHub(false);
+    else autoSyncOnBoot();
+  }
   const vb = document.getElementById('app-version-badge');
   if(vb) vb.textContent = APP_VERSION;
   if('serviceWorker' in navigator){
@@ -3041,7 +3093,18 @@ window.addEventListener('popstate', async (e) => {
   }
   setTimeout(() => checkForAppUpdate({ silent: true, autoInstall: true }), 400);
   document.addEventListener('visibilitychange', () => {
-    if(document.visibilityState === 'visible' && (Date.now() - lastUpdateCheckAtMs) >= UPDATE_COOLDOWN_MS){
+    if(document.visibilityState === 'visible'){
+      if(timerInt) acquireTimerWakeLock();
+      if((Date.now() - lastUpdateCheckAtMs) >= UPDATE_COOLDOWN_MS){
+        checkForAppUpdate({ silent: true, autoInstall: true });
+      }
+    }
+  });
+  window.addEventListener('online', () => {
+    if(hasPendingSync && isGhConfigured(ghCfg) && ghCfg.auto){
+      pushToGitHub(false);
+    }
+    if((Date.now() - lastUpdateCheckAtMs) >= UPDATE_COOLDOWN_MS){
       checkForAppUpdate({ silent: true, autoInstall: true });
     }
   });

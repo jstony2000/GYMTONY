@@ -1,5 +1,5 @@
 {
-  "versionCode": 391,
-  "versionName": "3.9.1",
-  "notes": "Autoactualización automática desde GitHub Pages."
+  "versionCode": 392,
+  "versionName": "3.9.2",
+  "notes": "Temporizador con vibración y Wake Lock, reintento de sync online y accesos directos PWA."
 }
