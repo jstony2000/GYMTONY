@@ -1,5 +1,5 @@
 {
-  "versionCode": 392,
-  "versionName": "3.9.2",
-  "notes": "Temporizador con vibración y Wake Lock, reintento de sync online y accesos directos PWA."
+  "versionCode": 393,
+  "versionName": "3.9.3",
+  "notes": "Ruleta táctil de pesos y repeticiones con inicio automático desde la serie anterior."
 }

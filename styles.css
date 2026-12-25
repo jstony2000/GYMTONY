@@ -161,6 +161,7 @@ button:disabled{opacity:.42;cursor:not-allowed!important;filter:grayscale(.35)}
 .stat-pill small{display:block;font-size:.72rem;color:#cbd5e1;text-transform:uppercase;font-weight:800;margin-bottom:3px}
 .stat-pill strong{font-size:.9rem;color:#fff;font-weight:900}
 
+.sets-dial-tip{font-size:.73rem;color:#94a3b8;text-align:center;margin-bottom:6px;font-weight:700}
 .sets-header{display:grid;grid-template-columns:30px 1fr 1fr 48px 34px;gap:6px;padding:0 8px 6px 8px;font-size:.76rem;color:#cbd5e1;font-weight:800;text-align:center;text-transform:uppercase}
 .set-row{display:grid;grid-template-columns:30px 1fr 1fr 48px 34px;gap:6px;align-items:center;background:var(--surface);border:1px solid var(--border);padding:8px;border-radius:14px;margin-bottom:8px}
 .set-row.completed{border-color:var(--ok);background:rgba(34,197,94,.12)}
@@ -168,10 +169,15 @@ button:disabled{opacity:.42;cursor:not-allowed!important;filter:grayscale(.35)}
 .set-row.completed .set-num{color:var(--ok)}
 
 .stepper{display:flex;align-items:center;background:#090d16;border:1px solid var(--border);border-radius:10px;overflow:hidden;height:44px}
-.step-btn{width:30px;height:100%;background:var(--surface2);border:none;color:#fff;font-size:1.15rem;font-weight:900;cursor:pointer;flex-shrink:0}
+.step-btn{width:30px;height:100%;background:var(--surface2);border:none;color:#fff;font-size:1.15rem;font-weight:900;cursor:pointer;flex-shrink:0;touch-action:manipulation}
 .step-btn:active{background:var(--accent)}
 .stepper input{width:100%;min-width:0;background:transparent;border:none;color:#fff;font-size:1.05rem;font-weight:900;text-align:center;padding:0 2px}
 .stepper input:focus{outline:none}
+.stepper-val{flex:1;min-width:0;height:100%;background:transparent;border:none;color:#fff;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:0 2px;position:relative;box-shadow:inset 0 -2px 0 rgba(96,165,250,.38);touch-action:manipulation;transition:background .12s ease}
+.stepper-val:active{background:rgba(59,130,246,.22)}
+.stepper-val-num{font-size:1.05rem;font-weight:900;line-height:1.05;font-variant-numeric:tabular-nums;color:#fff}
+.stepper-val.is-zero .stepper-val-num{color:#94a3b8}
+.stepper-val-hint{font-size:.62rem;font-weight:800;line-height:1;color:#38bdf8;letter-spacing:.2px;white-space:nowrap}
 
 .check-btn{height:44px;border-radius:10px;border:1px solid var(--border);background:var(--surface2);color:#e2e8f0;font-size:1.2rem;font-weight:900;cursor:pointer}
 .check-btn.active{background:var(--ok);color:#052e16;border-color:var(--ok)}
@@ -603,3 +609,219 @@ button:disabled{opacity:.42;cursor:not-allowed!important;filter:grayscale(.35)}
   background:#22c55e;color:#052e16;border-color:#22c55e;
 }
 .btn-check-update:disabled{opacity:.6;cursor:not-allowed}
+
+/* RULETA / DIAL TÁCTIL DE PESO Y REPS */
+@keyframes dialSlideUp{
+  from{transform:translateY(28px);opacity:.7}
+  to{transform:translateY(0);opacity:1}
+}
+.dial-backdrop{
+  position:fixed;inset:0;
+  background:rgba(2,6,23,.76);
+  backdrop-filter:blur(5px);
+  z-index:180;
+  display:flex;align-items:flex-end;justify-content:center;
+  padding:0;
+}
+.dial-sheet{
+  background:linear-gradient(180deg,#1e293b 0%,#0f172a 100%);
+  border:1px solid rgba(148,163,184,.28);
+  border-bottom:none;
+  border-radius:24px 24px 0 0;
+  width:100%;max-width:540px;margin:0 auto;
+  max-height:92dvh;overflow-y:auto;
+  padding:10px 16px calc(16px + env(safe-area-inset-bottom)) 16px;
+  box-shadow:0 -12px 36px rgba(0,0,0,.55);
+  animation:dialSlideUp .18s ease-out;
+}
+.dial-handle{
+  width:42px;height:4px;border-radius:999px;
+  background:rgba(148,163,184,.45);
+  margin:0 auto 10px auto;
+}
+.dial-head{
+  display:flex;align-items:flex-start;justify-content:space-between;gap:10px;
+  margin-bottom:10px;
+}
+.dial-head-info{min-width:0;flex:1}
+.dial-title{
+  font-size:1.02rem;font-weight:900;color:#fff;
+  text-transform:uppercase;letter-spacing:.35px;line-height:1.2;
+}
+.dial-origin-badge{
+  display:inline-flex;align-items:center;gap:4px;
+  margin-top:5px;
+  background:rgba(56,189,248,.16);
+  border:1px solid rgba(56,189,248,.48);
+  color:#bae6fd;
+  padding:3px 9px;border-radius:999px;
+  font-size:.74rem;font-weight:800;line-height:1.25;
+}
+.dial-close-btn{
+  width:38px;height:38px;border-radius:12px;
+  background:rgba(15,23,42,.85);border:1px solid var(--border);
+  color:#e2e8f0;font-size:1rem;font-weight:900;cursor:pointer;
+  flex-shrink:0;touch-action:manipulation;
+}
+.dial-close-btn:active{background:var(--surface2)}
+
+.dial-readout-row{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  margin-bottom:6px;
+}
+.dial-nudge-btn{
+  width:50px;height:50px;border-radius:14px;
+  background:var(--surface2);border:1px solid var(--border);
+  color:#fff;font-size:1.5rem;font-weight:900;line-height:1;
+  display:flex;align-items:center;justify-content:center;
+  cursor:pointer;flex-shrink:0;touch-action:manipulation;
+  transition:background .1s ease,transform .08s ease;
+}
+.dial-nudge-btn:active{
+  background:var(--accent);border-color:#60a5fa;
+  transform:scale(.95);box-shadow:0 0 14px rgba(59,130,246,.5);
+}
+.dial-readout-center{
+  flex:1;min-width:0;text-align:center;
+  display:flex;flex-direction:column;align-items:center;gap:4px;
+}
+.dial-readout-btn{
+  background:transparent;border:1px solid transparent;border-radius:14px;
+  padding:4px 12px;cursor:pointer;color:#fff;
+  display:inline-flex;align-items:baseline;justify-content:center;gap:6px;
+  touch-action:manipulation;
+}
+.dial-readout-btn:active{
+  background:rgba(59,130,246,.16);border-color:rgba(96,165,250,.4);
+}
+.dial-val-num{
+  font-size:2.3rem;font-weight:900;line-height:1;
+  font-variant-numeric:tabular-nums;color:#fff;
+}
+.dial-val-unit{
+  font-size:.95rem;font-weight:800;color:#38bdf8;text-transform:lowercase;
+}
+.dial-manual-inp{
+  width:130px;background:#060b16;border:2px solid #38bdf8;
+  border-radius:12px;color:#fff;font-size:1.8rem;font-weight:900;
+  text-align:center;padding:4px 8px;font-variant-numeric:tabular-nums;
+}
+.dial-manual-inp:focus{outline:none}
+.dial-edit-hint{
+  font-size:.71rem;font-weight:700;color:#94a3b8;
+}
+
+.dial-wheel-wrap{
+  position:relative;height:88px;border-radius:16px;
+  background:#060b16;border:1px solid #334155;
+  box-shadow:inset 0 6px 16px rgba(0,0,0,.6);
+  overflow:hidden;margin:10px 0 12px;user-select:none;
+}
+.dial-center-glow{
+  position:absolute;top:0;bottom:0;left:50%;transform:translateX(-50%);
+  width:56px;pointer-events:none;z-index:1;
+  background:linear-gradient(180deg,rgba(56,189,248,.16) 0%,rgba(56,189,248,.04) 100%);
+}
+.dial-needle{
+  position:absolute;top:0;bottom:0;left:50%;transform:translateX(-50%);
+  width:2.5px;background:#38bdf8;border-radius:2px;
+  box-shadow:0 0 10px rgba(56,189,248,.85);
+  pointer-events:none;z-index:3;
+}
+.dial-needle::before{
+  content:'';position:absolute;top:0;left:50%;transform:translateX(-50%);
+  border-left:6px solid transparent;border-right:6px solid transparent;
+  border-top:8px solid #38bdf8;
+}
+.dial-fade{
+  position:absolute;top:0;bottom:0;width:48px;pointer-events:none;z-index:2;
+}
+.dial-fade-left{left:0;background:linear-gradient(90deg,#060b16 0%,rgba(6,11,22,0) 100%)}
+.dial-fade-right{right:0;background:linear-gradient(270deg,#060b16 0%,rgba(6,11,22,0) 100%)}
+
+.dial-track{
+  --tick-w:22px;
+  display:flex;align-items:stretch;height:100%;
+  overflow-x:auto;overflow-y:hidden;
+  scroll-snap-type:x mandatory;
+  -webkit-overflow-scrolling:touch;
+  scrollbar-width:none;
+  touch-action:pan-x;
+  cursor:grab;
+  position:relative;z-index:1;
+}
+.dial-track::-webkit-scrollbar{display:none}
+.dial-track.is-dragging{cursor:grabbing;scroll-snap-type:none}
+.dial-spacer{
+  flex:0 0 calc(50% - var(--tick-w) / 2);
+  pointer-events:none;
+}
+.dial-tick{
+  flex:0 0 var(--tick-w);
+  scroll-snap-align:center;
+  display:flex;flex-direction:column;align-items:center;justify-content:flex-end;
+  padding-bottom:10px;position:relative;cursor:pointer;
+}
+.dial-tick-bar{
+  width:2px;height:16px;background:#475569;border-radius:2px;
+  transition:background .1s ease,height .1s ease;
+}
+.dial-tick.is-med .dial-tick-bar{height:25px;background:#94a3b8}
+.dial-tick.is-major .dial-tick-bar{height:35px;width:2.5px;background:#e2e8f0}
+.dial-tick.is-active .dial-tick-bar{
+  background:#38bdf8;box-shadow:0 0 8px rgba(56,189,248,.8);
+}
+.dial-tick-lbl{
+  position:absolute;top:10px;
+  font-size:.72rem;font-weight:800;color:#94a3b8;
+  white-space:nowrap;font-variant-numeric:tabular-nums;
+}
+.dial-tick.is-active .dial-tick-lbl{color:#e0f2fe;font-weight:900}
+
+.dial-steps-row{
+  display:flex;align-items:center;justify-content:center;gap:6px;
+  margin-bottom:10px;flex-wrap:wrap;
+}
+.dial-steps-lbl{
+  font-size:.76rem;font-weight:800;color:#cbd5e1;
+  text-transform:uppercase;margin-right:2px;
+}
+.dial-step-pill{
+  padding:7px 11px;border-radius:10px;
+  border:1px solid var(--border);background:#090d16;
+  color:#e2e8f0;font-size:.8rem;font-weight:800;cursor:pointer;
+  touch-action:manipulation;min-height:36px;
+}
+.dial-step-pill.active{
+  background:rgba(56,189,248,.22);border-color:#38bdf8;color:#e0f2fe;
+}
+
+.dial-quick-row,.dial-context-row{
+  display:flex;flex-wrap:wrap;gap:6px;justify-content:center;
+  margin-bottom:10px;
+}
+.dial-chip{
+  flex:1 1 auto;min-width:52px;
+  padding:9px 10px;border-radius:11px;
+  border:1px solid var(--border);background:var(--surface2);
+  color:#f8fafc;font-size:.82rem;font-weight:900;
+  cursor:pointer;text-align:center;touch-action:manipulation;min-height:38px;
+}
+.dial-chip:active{background:var(--accent);border-color:#60a5fa}
+.dial-chip.is-ctx{
+  flex:0 1 auto;background:#090d16;border-color:rgba(56,189,248,.45);
+  color:#bae6fd;font-size:.77rem;font-weight:800;
+}
+.dial-chip.is-pr{
+  background:rgba(245,158,11,.15);border-color:rgba(251,191,36,.55);
+  color:#fde68a;
+}
+.dial-chip.is-copy{
+  background:rgba(34,197,94,.16);border-color:rgba(34,197,94,.52);
+  color:#bbf7d0;
+}
+
+.dial-actions{
+  display:flex;gap:8px;margin-top:6px;
+}
+.dial-actions .btn-full{min-height:48px;font-size:.86rem}

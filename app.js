@@ -1,5 +1,5 @@
-const APP_VERSION = 'v3.9.2';
-const APP_VERSION_CODE = 392;
+const APP_VERSION = 'v3.9.3';
+const APP_VERSION_CODE = 393;
 
 /* Seguridad: escapar texto antes de meterlo en innerHTML */
 function esc(v){
@@ -749,6 +749,8 @@ function hideAllModals(){
   document.getElementById('fs-media-modal').classList.add('hidden');
   document.getElementById('plan-modal').classList.add('hidden');
   document.getElementById('confirm-modal')?.classList.add('hidden');
+  if(typeof closeValueDial === 'function') closeValueDial(true);
+  else document.getElementById('value-dial-modal')?.classList.add('hidden');
 }
 
 function renderHomeOnboarding(){
@@ -1136,7 +1138,8 @@ async function openExercise(id, fromPop, fromToday){
     const cont = document.getElementById('sets-container');
     cont.innerHTML = '';
     const seedSets = todayEntry ? todayEntry.sets : (prevEntry ? prevEntry.sets : [{w:0,r:12},{w:0,r:12},{w:0,r:10},{w:0,r:10}]);
-    seedSets.forEach(s=>addSetRow(s.w, s.r, !!todayEntry));
+    seedSets.forEach(s=>addSetRow(s.w, s.r, !!todayEntry, { seeded: true, fromToday: !!todayEntry }));
+    refreshSetRowHints();
     calcLiveVolume();
   }
   renderHistory(hist);
@@ -1389,45 +1392,220 @@ function deleteCurrentExercise(){
   backToList(true);
 }
 
-/* SERIES */
+/* SERIES Y RULETA TÁCTIL */
+const VALID_WEIGHT_STEPS = [0.5, 1, 2.5, 5];
+
+function round1(v){
+  return Math.round((Number(v) || 0) * 10) / 10;
+}
+
+function fmtWeight(v){
+  const n = round1(v);
+  if(Number.isInteger(n)) return String(n);
+  return String(n).replace(/\.0$/, '');
+}
+
+function getPreferredWeightStep(){
+  const s = Number(cfg && cfg.weightStep);
+  return VALID_WEIGHT_STEPS.includes(s) ? s : 2.5;
+}
+
+function getCurrentExPR(){
+  if(!currentEx) return 0;
+  const hist = logs[currentEx.id] || [];
+  return hist.reduce((m,h)=>Math.max(m,...(h.sets||[]).map(s=>Number(s.w)||0)),0);
+}
+
+function getNearestPrevRowWeight(row){
+  if(!row) return null;
+  const rows = [...document.querySelectorAll('#sets-container .set-row')];
+  const idx = rows.indexOf(row);
+  if(idx <= 0) return null;
+  for(let i = idx - 1; i >= 0; i--){
+    const inp = rows[i].querySelector('.set-w-inp');
+    const w = parseFloat(inp?.value) || 0;
+    if(w > 0){
+      return { weight: round1(w), setNum: i + 1, row: rows[i] };
+    }
+  }
+  return null;
+}
+
+function getNearestPrevRowReps(row){
+  if(!row) return null;
+  const rows = [...document.querySelectorAll('#sets-container .set-row')];
+  const idx = rows.indexOf(row);
+  if(idx <= 0) return null;
+  for(let i = idx - 1; i >= 0; i--){
+    const inp = rows[i].querySelector('.set-r-inp');
+    const r = parseInt(inp?.value, 10) || 0;
+    if(r > 0){
+      return { reps: r, setNum: i + 1, row: rows[i] };
+    }
+  }
+  return null;
+}
+
+function setRowValue(row, mode, val, { touched = true } = {}){
+  if(!row) return;
+  if(mode === 'weight'){
+    const w = Math.max(0, round1(val));
+    const inp = row.querySelector('.set-w-inp');
+    const btn = row.querySelector('.stepper-val-w');
+    const numEl = btn?.querySelector('.stepper-val-num');
+    if(inp) inp.value = w;
+    if(numEl) numEl.textContent = fmtWeight(w);
+    if(touched) row.dataset.weightTouched = '1';
+    if(btn){
+      const rows = [...document.querySelectorAll('#sets-container .set-row')];
+      const setNum = rows.indexOf(row) + 1;
+      btn.setAttribute('aria-label', `Peso serie ${setNum}: ${fmtWeight(w)} kg. Toca para abrir ruleta`);
+    }
+  } else {
+    const r = Math.max(0, Math.round(Number(val) || 0));
+    const inp = row.querySelector('.set-r-inp');
+    const btn = row.querySelector('.stepper-val-r');
+    const numEl = btn?.querySelector('.stepper-val-num');
+    if(inp) inp.value = r;
+    if(numEl) numEl.textContent = String(r);
+    if(btn){
+      const rows = [...document.querySelectorAll('#sets-container .set-row')];
+      const setNum = rows.indexOf(row) + 1;
+      btn.setAttribute('aria-label', `Repeticiones serie ${setNum}: ${r}. Toca para abrir ruleta`);
+    }
+  }
+  refreshSetRowHints();
+  calcLiveVolume();
+}
+
+function refreshSetRowHints(){
+  const rows = [...document.querySelectorAll('#sets-container .set-row')];
+  let lastPosW = 0;
+  rows.forEach((row, i) => {
+    const wInp = row.querySelector('.set-w-inp');
+    const rInp = row.querySelector('.set-r-inp');
+    const wBtn = row.querySelector('.stepper-val-w');
+    const rBtn = row.querySelector('.stepper-val-r');
+    const wHint = wBtn?.querySelector('.stepper-val-hint');
+    const w = parseFloat(wInp?.value) || 0;
+    const r = parseInt(rInp?.value, 10) || 0;
+
+    if(wBtn){
+      wBtn.classList.toggle('is-zero', w === 0);
+      wBtn.setAttribute('aria-label', `Peso serie ${i+1}: ${fmtWeight(w)} kg. Toca para abrir ruleta`);
+    }
+    if(rBtn){
+      rBtn.classList.toggle('is-zero', r === 0);
+      rBtn.setAttribute('aria-label', `Repeticiones serie ${i+1}: ${r}. Toca para abrir ruleta`);
+    }
+    if(wHint){
+      if(w === 0 && lastPosW > 0){
+        wHint.textContent = `↑${fmtWeight(lastPosW)}`;
+        wHint.classList.remove('hidden');
+      } else {
+        wHint.textContent = '';
+        wHint.classList.add('hidden');
+      }
+    }
+    if(w > 0) lastPosW = round1(w);
+  });
+}
+
 function renumberSets(){
-  [...document.querySelectorAll('#sets-container .set-num')].forEach((el,i)=>el.textContent = i+1);
+  [...document.querySelectorAll('#sets-container .set-row')].forEach((row, i) => {
+    const numEl = row.querySelector('.set-num');
+    if(numEl) numEl.textContent = i + 1;
+    const chk = row.querySelector('.check-btn');
+    if(chk) chk.setAttribute('aria-label', `Completar serie ${i + 1}`);
+    const del = row.querySelector('.del-btn');
+    if(del) del.setAttribute('aria-label', `Eliminar serie ${i + 1}`);
+  });
+  refreshSetRowHints();
+}
+
+function emitDialHaptic(ms = 6){
+  try{
+    if(navigator.vibrate) navigator.vibrate(ms);
+  }catch(e){}
+}
+
+function stepSetRow(btn, mode, dir){
+  const row = btn.closest('.set-row');
+  if(!row) return;
+  if(mode === 'weight'){
+    const inp = row.querySelector('.set-w-inp');
+    const cur = parseFloat(inp?.value) || 0;
+    const step = getPreferredWeightStep();
+    let next;
+    if(cur === 0){
+      const prev = getNearestPrevRowWeight(row);
+      if(prev && prev.weight > 0){
+        next = dir > 0 ? prev.weight : Math.max(0, round1(prev.weight - step));
+      } else {
+        next = Math.max(0, round1(cur + dir * step));
+      }
+    } else {
+      next = Math.max(0, round1(cur + dir * step));
+    }
+    setRowValue(row, 'weight', next, { touched: true });
+    emitDialHaptic(6);
+  } else {
+    const inp = row.querySelector('.set-r-inp');
+    const cur = parseInt(inp?.value, 10) || 0;
+    const next = Math.max(0, Math.round(cur + dir));
+    setRowValue(row, 'reps', next, { touched: true });
+    emitDialHaptic(6);
+  }
 }
 
 function stepVal(btn, delta){
   const inp = btn.parentElement.querySelector('input');
   const cur = parseFloat(inp.value) || 0;
-  const next = Math.max(0, Math.round((cur + delta)*10)/10);
+  const next = Math.max(0, round1(cur + delta));
   inp.value = next;
   calcLiveVolume();
 }
 
-function addSetRow(w=0, r=10, checked=false){
+function addSetRow(w=0, r=10, checked=false, opts={}){
   const cont = document.getElementById('sets-container');
-  if(cont.children.length > 0 && w===0 && r===10){
+  const seeded = !!(opts && opts.seeded);
+  const fromToday = !!(opts && opts.fromToday);
+  if(cont.children.length > 0 && w===0 && r===10 && !seeded){
     const lastInputs = cont.lastElementChild.querySelectorAll('input');
     w = parseFloat(lastInputs[0].value) || 0;
-    r = parseInt(lastInputs[1].value) || 10;
+    r = parseInt(lastInputs[1].value, 10) || 10;
   }
+  const wVal = Math.max(0, round1(w));
+  const rVal = Math.max(0, Math.round(Number(r) || 0));
   const idx = cont.children.length + 1;
   const div = document.createElement('div');
   div.className = 'set-row' + (checked?' completed':'');
+  div.dataset.weightSeed = String(wVal);
+  div.dataset.weightTouched = (fromToday || (!seeded && wVal > 0)) ? '1' : '0';
   div.innerHTML = `
     <div class="set-num">${idx}</div>
     <div class="stepper">
-      <button type="button" class="step-btn" aria-label="Restar peso" onclick="stepVal(this,-2.5)">-</button>
-      <input type="number" step="0.5" inputmode="decimal" aria-label="Peso serie ${idx}" value="${w}" oninput="calcLiveVolume()">
-      <button type="button" class="step-btn" aria-label="Sumar peso" onclick="stepVal(this,2.5)">+</button>
+      <button type="button" class="step-btn" aria-label="Restar peso" onclick="stepSetRow(this,'weight',-1)">-</button>
+      <button type="button" class="stepper-val stepper-val-w${wVal===0?' is-zero':''}" aria-label="Peso serie ${idx}: ${fmtWeight(wVal)} kg. Toca para abrir ruleta" onclick="openValueDial(this,'weight')">
+        <span class="stepper-val-num">${fmtWeight(wVal)}</span>
+        <span class="stepper-val-hint hidden"></span>
+      </button>
+      <input type="hidden" class="set-w-inp" value="${wVal}">
+      <button type="button" class="step-btn" aria-label="Sumar peso" onclick="stepSetRow(this,'weight',1)">+</button>
     </div>
     <div class="stepper">
-      <button type="button" class="step-btn" aria-label="Restar repeticiones" onclick="stepVal(this,-1)">-</button>
-      <input type="number" inputmode="numeric" aria-label="Repeticiones serie ${idx}" value="${r}" oninput="calcLiveVolume()">
-      <button type="button" class="step-btn" aria-label="Sumar repeticiones" onclick="stepVal(this,1)">+</button>
+      <button type="button" class="step-btn" aria-label="Restar repeticiones" onclick="stepSetRow(this,'reps',-1)">-</button>
+      <button type="button" class="stepper-val stepper-val-r${rVal===0?' is-zero':''}" aria-label="Repeticiones serie ${idx}: ${rVal}. Toca para abrir ruleta" onclick="openValueDial(this,'reps')">
+        <span class="stepper-val-num">${rVal}</span>
+      </button>
+      <input type="hidden" class="set-r-inp" value="${rVal}">
+      <button type="button" class="step-btn" aria-label="Sumar repeticiones" onclick="stepSetRow(this,'reps',1)">+</button>
     </div>
     <button type="button" class="check-btn ${checked?'active':''}" aria-label="Completar serie ${idx}" onclick="toggleSet(this)">✓</button>
     <button type="button" class="del-btn" aria-label="Eliminar serie ${idx}" onclick="removeSetRow(this)">✕</button>
   `;
   cont.appendChild(div);
+  refreshSetRowHints();
   calcLiveVolume();
 }
 
@@ -1457,6 +1635,638 @@ function calcLiveVolume(){
     vol += w * reps;
   });
   document.getElementById('det-vol').textContent = Math.round(vol) + ' kg';
+}
+
+/* CONTROLADOR DE RULETA TÁCTIL */
+let ignoreNextDetailPop = false;
+let dialHoldDelayTimer = null;
+let dialHoldIntervalTimer = null;
+let dialControlsBound = false;
+
+const dialState = {
+  open: false,
+  row: null,
+  mode: 'weight',
+  value: 0,
+  origVal: 0,
+  step: 2.5,
+  tickW: 22,
+  maxVal: 300,
+  maxIdx: 120,
+  activeIdx: 0,
+  ticks: [],
+  lastVibeMs: 0,
+  scrollRaf: null,
+  ignoreScrollUntil: 0,
+  prevInfo: null,
+  inheritReason: '',
+  prVal: 0,
+  manualOpen: false
+};
+
+function clearDialHoldTimers(){
+  if(dialHoldDelayTimer){ clearTimeout(dialHoldDelayTimer); dialHoldDelayTimer = null; }
+  if(dialHoldIntervalTimer){ clearInterval(dialHoldIntervalTimer); dialHoldIntervalTimer = null; }
+}
+
+function getDialStepConfig(mode, step, val){
+  if(mode === 'reps'){
+    const maxVal = Math.max(50, Math.ceil((Number(val) || 0) / 10) * 10 + 20);
+    return { tickW: 24, maxVal, majorEvery: 5, medEvery: 1 };
+  }
+  if(step === 5){
+    const maxVal = Math.max(300, Math.ceil((Number(val) || 0) / 20) * 20 + 60);
+    return { tickW: 26, maxVal, majorEvery: 10, medEvery: 5 };
+  }
+  if(step === 2.5){
+    const maxVal = Math.max(300, Math.ceil((Number(val) || 0) / 20) * 20 + 60);
+    return { tickW: 22, maxVal, majorEvery: 10, medEvery: 5 };
+  }
+  if(step === 1){
+    const maxVal = Math.max(200, Math.ceil((Number(val) || 0) / 10) * 10 + 40);
+    return { tickW: 18, maxVal, majorEvery: 5, medEvery: 1 };
+  }
+  const maxVal = Math.max(120, Math.ceil((Number(val) || 0) / 10) * 10 + 30);
+  return { tickW: 18, maxVal, majorEvery: 2.5, medEvery: 1 };
+}
+
+function isMultipleOf(val, unit){
+  if(!unit) return false;
+  const q = val / unit;
+  return Math.abs(q - Math.round(q)) < 1e-4;
+}
+
+function snapValueToStep(val, step, mode){
+  const v = Math.max(0, Number(val) || 0);
+  if(mode === 'reps') return Math.round(v);
+  return round1(Math.round(v / step) * step);
+}
+
+function ensureDialRangeForValue(targetVal){
+  if(targetVal <= dialState.maxVal) return false;
+  buildDialTrack(targetVal);
+  return true;
+}
+
+function formatDialVal(val, mode){
+  return mode === 'weight' ? fmtWeight(val) : String(Math.round(Number(val) || 0));
+}
+
+function updateDialReadoutAndButtons(){
+  const valEl = document.getElementById('dial-val-display');
+  const unitEl = document.getElementById('dial-unit-display');
+  const applyBtn = document.getElementById('dial-apply-btn');
+  const secBtn = document.getElementById('dial-secondary-btn');
+  const track = document.getElementById('dial-track');
+  const valText = formatDialVal(dialState.value, dialState.mode);
+  const unitText = dialState.mode === 'weight' ? 'kg' : 'reps';
+
+  if(valEl) valEl.textContent = valText;
+  if(unitEl) unitEl.textContent = unitText;
+  if(applyBtn) applyBtn.textContent = `✓ Aplicar (${valText} ${unitText})`;
+
+  if(track){
+    track.setAttribute('aria-valuemin', '0');
+    track.setAttribute('aria-valuemax', String(dialState.maxVal));
+    track.setAttribute('aria-valuenow', String(dialState.value));
+  }
+
+  const rows = [...document.querySelectorAll('#sets-container .set-row')];
+  const idx = rows.indexOf(dialState.row);
+  if(secBtn){
+    if(idx >= 0 && idx < rows.length - 1){
+      secBtn.textContent = `Aplicar → S${idx + 2}`;
+      secBtn.dataset.action = 'next';
+    } else {
+      secBtn.textContent = 'Cancelar';
+      secBtn.dataset.action = 'cancel';
+    }
+  }
+}
+
+function updateDialActiveTick(idx){
+  if(dialState.activeIdx === idx && dialState.ticks[idx]?.classList.contains('is-active')) return;
+  const prevTick = dialState.ticks[dialState.activeIdx];
+  if(prevTick) prevTick.classList.remove('is-active');
+  const nextTick = dialState.ticks[idx];
+  if(nextTick) nextTick.classList.add('is-active');
+  dialState.activeIdx = idx;
+}
+
+function scrollDialToIndex(idx, smooth = false){
+  const track = document.getElementById('dial-track');
+  if(!track) return;
+  const clamped = Math.max(0, Math.min(dialState.maxIdx, idx));
+  const left = clamped * dialState.tickW;
+  dialState.ignoreScrollUntil = performance.now() + (smooth ? 260 : 120);
+  if(smooth && typeof track.scrollTo === 'function'){
+    track.scrollTo({ left, behavior: 'smooth' });
+  } else {
+    track.scrollLeft = left;
+  }
+  updateDialActiveTick(clamped);
+}
+
+function buildDialTrack(focusVal){
+  const track = document.getElementById('dial-track');
+  if(!track) return;
+  const val = focusVal !== undefined ? focusVal : dialState.value;
+  const cfgDial = getDialStepConfig(dialState.mode, dialState.step, val);
+  dialState.tickW = cfgDial.tickW;
+  dialState.maxVal = cfgDial.maxVal;
+  dialState.maxIdx = Math.round(cfgDial.maxVal / dialState.step);
+  track.style.setProperty('--tick-w', cfgDial.tickW + 'px');
+
+  const frag = document.createDocumentFragment();
+  const leftSpacer = document.createElement('div');
+  leftSpacer.className = 'dial-spacer';
+  frag.appendChild(leftSpacer);
+
+  const ticks = [];
+  for(let i = 0; i <= dialState.maxIdx; i++){
+    const v = dialState.mode === 'weight' ? round1(i * dialState.step) : i;
+    const isMajor = isMultipleOf(v, cfgDial.majorEvery);
+    const isMed = !isMajor && isMultipleOf(v, cfgDial.medEvery);
+    const tick = document.createElement('div');
+    tick.className = 'dial-tick' + (isMajor ? ' is-major' : (isMed ? ' is-med' : ''));
+    tick.dataset.idx = String(i);
+    if(isMajor){
+      const lbl = document.createElement('span');
+      lbl.className = 'dial-tick-lbl';
+      lbl.textContent = formatDialVal(v, dialState.mode);
+      tick.appendChild(lbl);
+    }
+    const bar = document.createElement('span');
+    bar.className = 'dial-tick-bar';
+    tick.appendChild(bar);
+    tick.addEventListener('click', () => {
+      closeDialManualInput(false);
+      dialState.value = v;
+      updateDialReadoutAndButtons();
+      scrollDialToIndex(i, true);
+      emitDialHaptic(6);
+    });
+    ticks.push(tick);
+    frag.appendChild(tick);
+  }
+
+  const rightSpacer = document.createElement('div');
+  rightSpacer.className = 'dial-spacer';
+  frag.appendChild(rightSpacer);
+
+  track.innerHTML = '';
+  track.appendChild(frag);
+  dialState.ticks = ticks;
+
+  const targetIdx = Math.max(0, Math.min(dialState.maxIdx, Math.round(val / dialState.step)));
+  dialState.activeIdx = targetIdx;
+  requestAnimationFrame(() => {
+    scrollDialToIndex(targetIdx, false);
+  });
+}
+
+function setDialValue(newVal, { smooth = true } = {}){
+  const clamped = Math.max(0, dialState.mode === 'weight' ? round1(newVal) : Math.round(Number(newVal) || 0));
+  if(dialState.mode === 'weight' && !isMultipleOf(clamped, dialState.step)){
+    dialState.step = Number.isInteger(clamped) ? 1 : 0.5;
+    updateDialStepPills();
+    dialState.value = clamped;
+    buildDialTrack(clamped);
+    updateDialReadoutAndButtons();
+    return;
+  }
+  dialState.value = clamped;
+  if(ensureDialRangeForValue(clamped)){
+    updateDialReadoutAndButtons();
+    return;
+  }
+  const idx = Math.max(0, Math.min(dialState.maxIdx, Math.round(clamped / dialState.step)));
+  updateDialReadoutAndButtons();
+  scrollDialToIndex(idx, smooth);
+}
+
+function nudgeDial(dir){
+  closeDialManualInput(false);
+  const delta = dir * dialState.step;
+  const next = Math.max(0, dialState.mode === 'weight' ? round1(dialState.value + delta) : Math.round(dialState.value + delta));
+  if(next === dialState.value && dir < 0) return;
+  dialState.value = next;
+  if(ensureDialRangeForValue(next)){
+    updateDialReadoutAndButtons();
+    emitDialHaptic(6);
+    return;
+  }
+  const idx = Math.max(0, Math.min(dialState.maxIdx, Math.round(next / dialState.step)));
+  updateDialReadoutAndButtons();
+  scrollDialToIndex(idx, true);
+  emitDialHaptic(6);
+}
+
+function updateDialStepPills(){
+  const stepsRow = document.getElementById('dial-steps-row');
+  if(!stepsRow) return;
+  stepsRow.classList.toggle('hidden', dialState.mode !== 'weight');
+  stepsRow.querySelectorAll('.dial-step-pill').forEach(btn => {
+    const s = Number(btn.dataset.step);
+    btn.classList.toggle('active', Math.abs(s - dialState.step) < 1e-4);
+  });
+}
+
+function renderDialChips(){
+  const quickRow = document.getElementById('dial-quick-row');
+  const ctxRow = document.getElementById('dial-context-row');
+  if(quickRow){
+    quickRow.innerHTML = '';
+    if(dialState.mode === 'weight'){
+      [-10, -5, 5, 10].forEach(delta => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'dial-chip';
+        b.textContent = (delta > 0 ? '+' : '') + delta;
+        b.addEventListener('click', () => {
+          closeDialManualInput(false);
+          setDialValue(Math.max(0, round1(dialState.value + delta)), { smooth: true });
+          emitDialHaptic(8);
+        });
+        quickRow.appendChild(b);
+      });
+    } else {
+      [6, 8, 10, 12, 15, 20].forEach(reps => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'dial-chip';
+        b.textContent = String(reps);
+        b.addEventListener('click', () => {
+          closeDialManualInput(false);
+          setDialValue(reps, { smooth: true });
+          emitDialHaptic(8);
+        });
+        quickRow.appendChild(b);
+      });
+    }
+  }
+
+  if(ctxRow){
+    ctxRow.innerHTML = '';
+    const rows = [...document.querySelectorAll('#sets-container .set-row')];
+    const rowIdx = rows.indexOf(dialState.row);
+    const chips = [];
+
+    if(dialState.prevInfo){
+      const val = dialState.mode === 'weight' ? dialState.prevInfo.weight : dialState.prevInfo.reps;
+      const unit = dialState.mode === 'weight' ? ' kg' : '';
+      chips.push({
+        label: `= S${dialState.prevInfo.setNum} (${formatDialVal(val, dialState.mode)}${unit})`,
+        cls: 'dial-chip is-ctx',
+        onClick: () => {
+          closeDialManualInput(false);
+          setDialValue(val, { smooth: true });
+          emitDialHaptic(8);
+        }
+      });
+    }
+
+    if(dialState.origVal > 0 && dialState.origVal !== (dialState.prevInfo ? (dialState.mode === 'weight' ? dialState.prevInfo.weight : dialState.prevInfo.reps) : -1)){
+      const unit = dialState.mode === 'weight' ? ' kg' : '';
+      chips.push({
+        label: `Original (${formatDialVal(dialState.origVal, dialState.mode)}${unit})`,
+        cls: 'dial-chip is-ctx',
+        onClick: () => {
+          closeDialManualInput(false);
+          setDialValue(dialState.origVal, { smooth: true });
+          emitDialHaptic(8);
+        }
+      });
+    }
+
+    if(dialState.mode === 'weight' && dialState.prVal > 0){
+      chips.push({
+        label: `PR (${fmtWeight(dialState.prVal)} kg)`,
+        cls: 'dial-chip is-pr',
+        onClick: () => {
+          closeDialManualInput(false);
+          setDialValue(dialState.prVal, { smooth: true });
+          emitDialHaptic(8);
+        }
+      });
+    }
+
+    if(rowIdx >= 0 && rowIdx < rows.length - 1){
+      chips.push({
+        label: `↓ Copiar a S${rowIdx + 1}–S${rows.length}`,
+        cls: 'dial-chip is-copy',
+        onClick: applyDialToRemaining
+      });
+    }
+
+    ctxRow.classList.toggle('hidden', chips.length === 0);
+    chips.forEach(c => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = c.cls;
+      b.textContent = c.label;
+      b.addEventListener('click', c.onClick);
+      ctxRow.appendChild(b);
+    });
+  }
+}
+
+function setDialStep(step){
+  if(dialState.mode !== 'weight') return;
+  const s = Number(step);
+  if(!VALID_WEIGHT_STEPS.includes(s)) return;
+  closeDialManualInput(false);
+  dialState.step = s;
+  if(!cfg) cfg = { rest: 90 };
+  cfg.weightStep = s;
+  try{ localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); }catch(e){}
+  dialState.value = snapValueToStep(dialState.value, s, 'weight');
+  updateDialStepPills();
+  buildDialTrack(dialState.value);
+  updateDialReadoutAndButtons();
+  emitDialHaptic(8);
+}
+
+function openDialManualInput(){
+  const btn = document.getElementById('dial-readout-btn');
+  const inp = document.getElementById('dial-manual-inp');
+  if(!btn || !inp) return;
+  dialState.manualOpen = true;
+  inp.setAttribute('step', dialState.mode === 'weight' ? '0.5' : '1');
+  inp.setAttribute('inputmode', dialState.mode === 'weight' ? 'decimal' : 'numeric');
+  inp.value = formatDialVal(dialState.value, dialState.mode);
+  btn.classList.add('hidden');
+  inp.classList.remove('hidden');
+  inp.focus();
+  try{ inp.select(); }catch(e){}
+}
+
+function closeDialManualInput(commit = true){
+  const btn = document.getElementById('dial-readout-btn');
+  const inp = document.getElementById('dial-manual-inp');
+  if(!btn || !inp || !dialState.manualOpen) return;
+  dialState.manualOpen = false;
+  if(commit){
+    const raw = String(inp.value || '').replace(',', '.');
+    const parsed = parseFloat(raw);
+    if(Number.isFinite(parsed) && parsed >= 0){
+      setDialValue(parsed, { smooth: false });
+    }
+  }
+  inp.classList.add('hidden');
+  btn.classList.remove('hidden');
+}
+
+function openValueDial(triggerEl, mode){
+  const row = triggerEl?.closest('.set-row');
+  if(!row) return;
+  const rows = [...document.querySelectorAll('#sets-container .set-row')];
+  const rowIdx = rows.indexOf(row);
+  if(rowIdx < 0) return;
+
+  closeDialManualInput(false);
+  clearDialHoldTimers();
+
+  const dialMode = mode === 'reps' ? 'reps' : 'weight';
+  const cur = dialMode === 'weight'
+    ? (parseFloat(row.querySelector('.set-w-inp')?.value) || 0)
+    : (parseInt(row.querySelector('.set-r-inp')?.value, 10) || 0);
+
+  let startVal = cur;
+  let inheritReason = '';
+  let prevInfo = null;
+  let step = 1;
+
+  if(dialMode === 'weight'){
+    prevInfo = getNearestPrevRowWeight(row);
+    const touched = row.dataset.weightTouched === '1';
+    if(cur === 0 && prevInfo && prevInfo.weight > 0){
+      startVal = prevInfo.weight;
+      inheritReason = `↑ Desde Serie ${prevInfo.setNum} (${fmtWeight(prevInfo.weight)} kg)`;
+    } else if(!touched && prevInfo && prevInfo.row.dataset.weightTouched === '1' && prevInfo.weight > 0 && row.dataset.weightSeed === prevInfo.row.dataset.weightSeed && prevInfo.weight !== cur){
+      startVal = prevInfo.weight;
+      inheritReason = `↑ Desde Serie ${prevInfo.setNum} (${fmtWeight(prevInfo.weight)} kg)`;
+    }
+    step = getPreferredWeightStep();
+    if(!isMultipleOf(startVal, step)){
+      step = Number.isInteger(round1(startVal)) ? 1 : 0.5;
+    }
+  } else {
+    prevInfo = getNearestPrevRowReps(row);
+    if(cur === 0 && prevInfo && prevInfo.reps > 0){
+      startVal = prevInfo.reps;
+      inheritReason = `↑ Desde Serie ${prevInfo.setNum} (${prevInfo.reps} reps)`;
+    }
+    step = 1;
+  }
+
+  dialState.open = true;
+  dialState.row = row;
+  dialState.mode = dialMode;
+  dialState.value = dialMode === 'weight' ? round1(startVal) : Math.round(startVal);
+  dialState.origVal = dialMode === 'weight' ? round1(cur) : Math.round(cur);
+  dialState.step = step;
+  dialState.prevInfo = prevInfo;
+  dialState.inheritReason = inheritReason;
+  dialState.prVal = dialMode === 'weight' ? getCurrentExPR() : 0;
+
+  const titleEl = document.getElementById('dial-title');
+  const originEl = document.getElementById('dial-origin-badge');
+  const decBtn = document.getElementById('dial-dec-btn');
+  const incBtn = document.getElementById('dial-inc-btn');
+  if(titleEl) titleEl.textContent = `Serie ${rowIdx + 1} · ${dialMode === 'weight' ? 'Peso' : 'Repeticiones'}`;
+  if(originEl){
+    originEl.textContent = inheritReason;
+    originEl.classList.toggle('hidden', !inheritReason);
+  }
+  if(decBtn) decBtn.setAttribute('aria-label', dialMode === 'weight' ? 'Disminuir peso' : 'Disminuir repeticiones');
+  if(incBtn) incBtn.setAttribute('aria-label', dialMode === 'weight' ? 'Aumentar peso' : 'Aumentar repeticiones');
+
+  updateDialStepPills();
+  renderDialChips();
+  updateDialReadoutAndButtons();
+
+  const modal = document.getElementById('value-dial-modal');
+  if(modal) modal.classList.remove('hidden');
+
+  if(!history.state || history.state.gymView !== 'valuedial'){
+    pushOrReplaceHistory({ gymView: 'valuedial', exId: currentEx?.id || '' }, true);
+  }
+
+  buildDialTrack(dialState.value);
+}
+
+function handleDialSecondaryAction(){
+  const secBtn = document.getElementById('dial-secondary-btn');
+  if(secBtn && secBtn.dataset.action === 'next'){
+    applyValueDial(true);
+  } else {
+    closeValueDial(false);
+  }
+}
+
+function applyValueDial(advanceNext){
+  if(!dialState.open || !dialState.row) return;
+  closeDialManualInput(true);
+  setRowValue(dialState.row, dialState.mode, dialState.value, { touched: true });
+  emitDialHaptic(10);
+
+  if(advanceNext){
+    const rows = [...document.querySelectorAll('#sets-container .set-row')];
+    const idx = rows.indexOf(dialState.row);
+    const nextRow = (idx >= 0 && idx < rows.length - 1) ? rows[idx + 1] : null;
+    if(nextRow){
+      const nextBtn = nextRow.querySelector(dialState.mode === 'weight' ? '.stepper-val-w' : '.stepper-val-r');
+      if(nextBtn){
+        openValueDial(nextBtn, dialState.mode);
+        return;
+      }
+    }
+  }
+  closeValueDial(false);
+}
+
+function applyDialToRemaining(){
+  if(!dialState.open || !dialState.row) return;
+  closeDialManualInput(true);
+  const rows = [...document.querySelectorAll('#sets-container .set-row')];
+  const idx = rows.indexOf(dialState.row);
+  if(idx < 0) return;
+  for(let i = idx; i < rows.length; i++){
+    setRowValue(rows[i], dialState.mode, dialState.value, { touched: true });
+  }
+  const unitText = dialState.mode === 'weight' ? ' kg' : ' reps';
+  showToast(`${formatDialVal(dialState.value, dialState.mode)}${unitText} aplicado a S${idx + 1}–S${rows.length} ✓`);
+  emitDialHaptic(12);
+  closeValueDial(false);
+}
+
+function closeValueDial(fromPop){
+  clearDialHoldTimers();
+  closeDialManualInput(false);
+  const modal = document.getElementById('value-dial-modal');
+  const wasOpen = dialState.open || (modal && !modal.classList.contains('hidden'));
+  dialState.open = false;
+  dialState.row = null;
+  if(modal) modal.classList.add('hidden');
+  if(wasOpen && !fromPop && history.state && history.state.gymView === 'valuedial'){
+    ignoreNextDetailPop = true;
+    history.back();
+  }
+}
+
+function initValueDialControls(){
+  if(dialControlsBound) return;
+  const track = document.getElementById('dial-track');
+  const wrap = document.getElementById('dial-wheel-wrap');
+  const decBtn = document.getElementById('dial-dec-btn');
+  const incBtn = document.getElementById('dial-inc-btn');
+  const manualInp = document.getElementById('dial-manual-inp');
+  if(!track || !wrap || !decBtn || !incBtn || !manualInp) return;
+  dialControlsBound = true;
+
+  track.addEventListener('scroll', () => {
+    if(!dialState.open) return;
+    if(dialState.scrollRaf) return;
+    dialState.scrollRaf = requestAnimationFrame(() => {
+      dialState.scrollRaf = null;
+      if(!dialState.open || !dialState.tickW) return;
+      const idx = Math.max(0, Math.min(dialState.maxIdx, Math.round(track.scrollLeft / dialState.tickW)));
+      const nextVal = dialState.mode === 'weight' ? round1(idx * dialState.step) : idx;
+      if(performance.now() < dialState.ignoreScrollUntil) return;
+      if(nextVal !== dialState.value || idx !== dialState.activeIdx){
+        dialState.value = nextVal;
+        updateDialActiveTick(idx);
+        updateDialReadoutAndButtons();
+        const now = performance.now();
+        if(now - dialState.lastVibeMs >= 35){
+          dialState.lastVibeMs = now;
+          emitDialHaptic(6);
+        }
+      }
+    });
+  }, { passive: true });
+
+  // Arrastre con ratón en escritorio
+  let isMouseDrag = false;
+  let dragStartX = 0;
+  let dragStartScroll = 0;
+  track.addEventListener('pointerdown', (e) => {
+    if(e.pointerType !== 'mouse' || e.button !== 0) return;
+    isMouseDrag = true;
+    dragStartX = e.clientX;
+    dragStartScroll = track.scrollLeft;
+    track.classList.add('is-dragging');
+    try{ track.setPointerCapture(e.pointerId); }catch(err){}
+  });
+  track.addEventListener('pointermove', (e) => {
+    if(!isMouseDrag) return;
+    track.scrollLeft = dragStartScroll - (e.clientX - dragStartX);
+  });
+  const endMouseDrag = () => {
+    if(!isMouseDrag) return;
+    isMouseDrag = false;
+    track.classList.remove('is-dragging');
+    const idx = Math.max(0, Math.min(dialState.maxIdx, Math.round(track.scrollLeft / dialState.tickW)));
+    dialState.value = dialState.mode === 'weight' ? round1(idx * dialState.step) : idx;
+    updateDialReadoutAndButtons();
+    scrollDialToIndex(idx, true);
+  };
+  track.addEventListener('pointerup', endMouseDrag);
+  track.addEventListener('pointercancel', endMouseDrag);
+
+  // Rueda del ratón
+  wrap.addEventListener('wheel', (e) => {
+    if(!dialState.open) return;
+    e.preventDefault();
+    const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    if(delta === 0) return;
+    nudgeDial(delta > 0 ? 1 : -1);
+  }, { passive: false });
+
+  // Flechas teclado
+  track.addEventListener('keydown', (e) => {
+    if(e.key === 'ArrowLeft'){ e.preventDefault(); nudgeDial(-1); }
+    else if(e.key === 'ArrowRight'){ e.preventDefault(); nudgeDial(1); }
+  });
+
+  // Mantener pulsado en - y +
+  const bindHoldButton = (btn, dir) => {
+    const stop = () => clearDialHoldTimers();
+    btn.addEventListener('pointerdown', (e) => {
+      if(e.pointerType === 'mouse' && e.button !== 0) return;
+      e.preventDefault();
+      clearDialHoldTimers();
+      nudgeDial(dir);
+      dialHoldDelayTimer = setTimeout(() => {
+        dialHoldIntervalTimer = setInterval(() => nudgeDial(dir), 90);
+      }, 320);
+    });
+    btn.addEventListener('pointerup', stop);
+    btn.addEventListener('pointerleave', stop);
+    btn.addEventListener('pointercancel', stop);
+    btn.addEventListener('keydown', (e) => {
+      if(e.key === 'Enter' || e.key === ' '){
+        e.preventDefault();
+        nudgeDial(dir);
+      }
+    });
+  };
+  bindHoldButton(decBtn, -1);
+  bindHoldButton(incBtn, 1);
+
+  // Entrada manual
+  manualInp.addEventListener('blur', () => closeDialManualInput(true));
+  manualInp.addEventListener('keydown', (e) => {
+    if(e.key === 'Enter'){
+      e.preventDefault();
+      closeDialManualInput(true);
+    } else if(e.key === 'Escape'){
+      e.preventDefault();
+      e.stopPropagation();
+      closeDialManualInput(false);
+    }
+  });
 }
 
 function syncCardioLogsCache(){
@@ -2792,7 +3602,7 @@ let updateBannerDismissed = false;
 
 function isBusyTraining(){
   if(timerInt) return true;
-  const modals = ['ex-modal', 'plan-modal', 'confirm-modal', 'fs-media-modal'];
+  const modals = ['ex-modal', 'plan-modal', 'confirm-modal', 'fs-media-modal', 'value-dial-modal'];
   return modals.some(id => {
     const el = document.getElementById(id);
     return el && !el.classList.contains('hidden');
@@ -3020,7 +3830,10 @@ async function forceAppUpdate(){
 /* Cierre de modales con tecla Escape */
 document.addEventListener('keydown', (e) => {
   if(e.key !== 'Escape') return;
-  if(!document.getElementById('confirm-modal')?.classList.contains('hidden')){
+  if(!document.getElementById('value-dial-modal')?.classList.contains('hidden')){
+    if(dialState.manualOpen) closeDialManualInput(false);
+    else closeValueDial();
+  } else if(!document.getElementById('confirm-modal')?.classList.contains('hidden')){
     closeConfirmModal();
   } else if(!document.getElementById('fs-media-modal').classList.contains('hidden')){
     closeFullscreenMedia();
@@ -3032,6 +3845,15 @@ document.addEventListener('keydown', (e) => {
 });
 
 window.addEventListener('popstate', async (e) => {
+  if(ignoreNextDetailPop){
+    ignoreNextDetailPop = false;
+    return;
+  }
+  const dialModal = document.getElementById('value-dial-modal');
+  if(dialModal && !dialModal.classList.contains('hidden')){
+    closeValueDial(true);
+    return;
+  }
   const st = e.state;
   if(!st || !st.gymView || st.gymView === 'home'){
     renderTabDirect('home');
@@ -3067,6 +3889,7 @@ window.addEventListener('popstate', async (e) => {
     pushOrReplaceHistory({gymView:'home'}, false);
   }
   document.getElementById('today-label').textContent = new Date().toLocaleDateString('es-ES',{weekday:'short',day:'numeric',month:'short'}).toUpperCase();
+  initValueDialControls();
   await initMediaDB();
   await hydrateMediaCache();
   timerBarVisible = false;
