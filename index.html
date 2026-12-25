@@ -118,11 +118,46 @@
   </div>
 
   <div id="det-strength-box">
-    <div class="sets-dial-tip">Toca el peso o las reps para girar la ruleta táctil</div>
+    <div class="sets-dial-tip">Toca el peso o las reps para deslizar la ruleta aquí mismo</div>
     <div class="sets-header">
       <div>#</div><div>Peso (kg)</div><div>Reps</div><div>OK</div><div></div>
     </div>
     <div id="sets-container"></div>
+    <div id="inline-dial-host" class="hidden">
+      <div id="inline-dial-panel" class="inline-dial-panel" role="region" aria-label="Ruleta rápida de serie">
+        <div class="idial-top">
+          <div class="idial-meta">
+            <span id="idial-label" class="idial-label">S1 · Peso</span>
+            <span id="idial-badge" class="idial-badge hidden"></span>
+          </div>
+          <div class="idial-top-right">
+            <div id="idial-steps" class="idial-steps">
+              <button type="button" class="idial-step-btn" data-step="0.5" onclick="setInlineDialStep(0.5)">0,5</button>
+              <button type="button" class="idial-step-btn" data-step="1" onclick="setInlineDialStep(1)">1</button>
+              <button type="button" class="idial-step-btn active" data-step="2.5" onclick="setInlineDialStep(2.5)">2,5</button>
+              <button type="button" class="idial-step-btn" data-step="5" onclick="setInlineDialStep(5)">5</button>
+            </div>
+            <button type="button" id="idial-kb-btn" class="idial-icon-btn" onclick="toggleInlineManualInput()" aria-label="Escribir número manualmente" title="Escribir número">⌨</button>
+            <button type="button" class="idial-icon-btn" onclick="closeInlineDial()" aria-label="Cerrar ruleta" title="Cerrar">✕</button>
+          </div>
+        </div>
+
+        <div id="idial-manual-row" class="idial-manual-row hidden">
+          <input type="number" id="idial-manual-inp" class="idial-manual-inp" step="0.5" min="0" inputmode="decimal" aria-label="Valor numérico">
+          <button type="button" class="idial-manual-ok" onclick="commitInlineManualInput()">OK</button>
+        </div>
+
+        <div id="idial-wheel-wrap" class="idial-wheel-wrap">
+          <div class="idial-center-glow" aria-hidden="true"></div>
+          <div class="idial-needle" aria-hidden="true"></div>
+          <div class="idial-fade idial-fade-left" aria-hidden="true"></div>
+          <div class="idial-fade idial-fade-right" aria-hidden="true"></div>
+          <div id="idial-track" class="idial-track" role="slider" tabindex="0" aria-label="Ruleta táctil"></div>
+        </div>
+
+        <div id="idial-quick-row" class="idial-quick-row"></div>
+      </div>
+    </div>
   </div>
 
   <div id="det-cardio-box" class="cardio-card hidden" style="margin-bottom:10px">
@@ -297,7 +332,7 @@
   <div class="cfg-card">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px">
       <h3 style="margin:0">Versión instalada</h3>
-      <span id="app-version-badge" style="background:rgba(59,130,246,.2);color:#93c5fd;border:1px solid #3b82f6;padding:4px 10px;border-radius:10px;font-size:.82rem;font-weight:900">v3.9.3</span>
+      <span id="app-version-badge" style="background:rgba(59,130,246,.2);color:#93c5fd;border:1px solid #3b82f6;padding:4px 10px;border-radius:10px;font-size:.82rem;font-weight:900">v3.9.4</span>
     </div>
     <p>La app busca nuevas versiones automáticamente al abrirla. Tus entrenamientos, pesos y GIFs NO se borran.</p>
     <div id="update-status-text" class="update-status-text hidden" role="status" aria-live="polite"></div>
@@ -494,57 +529,6 @@
     <div class="action-row" style="margin-top:14px">
       <button type="button" class="btn-full btn-add" onclick="closePlanModal()">Cerrar</button>
       <button type="button" class="btn-full btn-save" onclick="saveAndClosePlanModal()">Listo</button>
-    </div>
-  </div>
-</div>
-
-<!-- RULETA / DIAL TÁCTIL DE PESO Y REPS -->
-<div id="value-dial-modal" class="dial-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="dial-title" onclick="closeValueDial()">
-  <div class="dial-sheet" onclick="event.stopPropagation()">
-    <div class="dial-handle" aria-hidden="true"></div>
-    <div class="dial-head">
-      <div class="dial-head-info">
-        <div class="dial-title" id="dial-title">Serie 1 · Peso</div>
-        <div class="dial-origin-badge hidden" id="dial-origin-badge"></div>
-      </div>
-      <button type="button" class="dial-close-btn" onclick="closeValueDial()" aria-label="Cerrar ruleta">✕</button>
-    </div>
-
-    <div class="dial-readout-row">
-      <button type="button" id="dial-dec-btn" class="dial-nudge-btn" aria-label="Disminuir valor">−</button>
-      <div class="dial-readout-center">
-        <button type="button" id="dial-readout-btn" class="dial-readout-btn" onclick="openDialManualInput()" aria-label="Editar número manualmente">
-          <span id="dial-val-display" class="dial-val-num">0</span>
-          <span id="dial-unit-display" class="dial-val-unit">kg</span>
-        </button>
-        <input type="number" id="dial-manual-inp" class="dial-manual-inp hidden" step="0.5" min="0" inputmode="decimal" aria-label="Introducir valor manual">
-        <div class="dial-edit-hint">Desliza la ruleta o toca el número</div>
-      </div>
-      <button type="button" id="dial-inc-btn" class="dial-nudge-btn" aria-label="Aumentar valor">+</button>
-    </div>
-
-    <div id="dial-wheel-wrap" class="dial-wheel-wrap">
-      <div class="dial-center-glow" aria-hidden="true"></div>
-      <div class="dial-needle" aria-hidden="true"></div>
-      <div class="dial-fade dial-fade-left" aria-hidden="true"></div>
-      <div class="dial-fade dial-fade-right" aria-hidden="true"></div>
-      <div id="dial-track" class="dial-track" role="slider" tabindex="0" aria-label="Ruleta de selección"></div>
-    </div>
-
-    <div id="dial-steps-row" class="dial-steps-row">
-      <span class="dial-steps-lbl">Salto:</span>
-      <button type="button" class="dial-step-pill" data-step="0.5" onclick="setDialStep(0.5)">0,5</button>
-      <button type="button" class="dial-step-pill" data-step="1" onclick="setDialStep(1)">1</button>
-      <button type="button" class="dial-step-pill active" data-step="2.5" onclick="setDialStep(2.5)">2,5</button>
-      <button type="button" class="dial-step-pill" data-step="5" onclick="setDialStep(5)">5</button>
-    </div>
-
-    <div id="dial-quick-row" class="dial-quick-row"></div>
-    <div id="dial-context-row" class="dial-context-row hidden"></div>
-
-    <div class="dial-actions">
-      <button type="button" id="dial-secondary-btn" class="btn-full btn-add" onclick="handleDialSecondaryAction()">Cancelar</button>
-      <button type="button" id="dial-apply-btn" class="btn-full btn-save" onclick="applyValueDial(false)">✓ Aplicar</button>
     </div>
   </div>
 </div>

@@ -1,5 +1,5 @@
-const APP_VERSION = 'v3.9.3';
-const APP_VERSION_CODE = 393;
+const APP_VERSION = 'v3.9.4';
+const APP_VERSION_CODE = 394;
 
 /* Seguridad: escapar texto antes de meterlo en innerHTML */
 function esc(v){
@@ -749,8 +749,6 @@ function hideAllModals(){
   document.getElementById('fs-media-modal').classList.add('hidden');
   document.getElementById('plan-modal').classList.add('hidden');
   document.getElementById('confirm-modal')?.classList.add('hidden');
-  if(typeof closeValueDial === 'function') closeValueDial(true);
-  else document.getElementById('value-dial-modal')?.classList.add('hidden');
 }
 
 function renderHomeOnboarding(){
@@ -1136,6 +1134,7 @@ async function openExercise(id, fromPop, fromToday){
     }
     document.getElementById('det-pr').textContent = pr + ' kg';
     const cont = document.getElementById('sets-container');
+    if(typeof closeInlineDial === 'function') closeInlineDial();
     cont.innerHTML = '';
     const seedSets = todayEntry ? todayEntry.sets : (prevEntry ? prevEntry.sets : [{w:0,r:12},{w:0,r:12},{w:0,r:10},{w:0,r:10}]);
     seedSets.forEach(s=>addSetRow(s.w, s.r, !!todayEntry, { seeded: true, fromToday: !!todayEntry }));
@@ -1521,6 +1520,7 @@ function renumberSets(){
     if(del) del.setAttribute('aria-label', `Eliminar serie ${i + 1}`);
   });
   refreshSetRowHints();
+  if(typeof refreshInlineDialMeta === 'function') refreshInlineDialMeta();
 }
 
 function emitDialHaptic(ms = 6){
@@ -1548,12 +1548,18 @@ function stepSetRow(btn, mode, dir){
       next = Math.max(0, round1(cur + dir * step));
     }
     setRowValue(row, 'weight', next, { touched: true });
+    if(typeof syncInlineDialToValue === 'function' && inlineDial.open && inlineDial.row === row && inlineDial.mode === 'weight'){
+      syncInlineDialToValue(next, true);
+    }
     emitDialHaptic(6);
   } else {
     const inp = row.querySelector('.set-r-inp');
     const cur = parseInt(inp?.value, 10) || 0;
     const next = Math.max(0, Math.round(cur + dir));
     setRowValue(row, 'reps', next, { touched: true });
+    if(typeof syncInlineDialToValue === 'function' && inlineDial.open && inlineDial.row === row && inlineDial.mode === 'reps'){
+      syncInlineDialToValue(next, true);
+    }
     emitDialHaptic(6);
   }
 }
@@ -1568,16 +1574,17 @@ function stepVal(btn, delta){
 
 function addSetRow(w=0, r=10, checked=false, opts={}){
   const cont = document.getElementById('sets-container');
+  const existingRows = cont.querySelectorAll('.set-row');
   const seeded = !!(opts && opts.seeded);
   const fromToday = !!(opts && opts.fromToday);
-  if(cont.children.length > 0 && w===0 && r===10 && !seeded){
-    const lastInputs = cont.lastElementChild.querySelectorAll('input');
+  if(existingRows.length > 0 && w===0 && r===10 && !seeded){
+    const lastInputs = existingRows[existingRows.length - 1].querySelectorAll('input');
     w = parseFloat(lastInputs[0].value) || 0;
     r = parseInt(lastInputs[1].value, 10) || 10;
   }
   const wVal = Math.max(0, round1(w));
   const rVal = Math.max(0, Math.round(Number(r) || 0));
-  const idx = cont.children.length + 1;
+  const idx = existingRows.length + 1;
   const div = document.createElement('div');
   div.className = 'set-row' + (checked?' completed':'');
   div.dataset.weightSeed = String(wVal);
@@ -1586,7 +1593,7 @@ function addSetRow(w=0, r=10, checked=false, opts={}){
     <div class="set-num">${idx}</div>
     <div class="stepper">
       <button type="button" class="step-btn" aria-label="Restar peso" onclick="stepSetRow(this,'weight',-1)">-</button>
-      <button type="button" class="stepper-val stepper-val-w${wVal===0?' is-zero':''}" aria-label="Peso serie ${idx}: ${fmtWeight(wVal)} kg. Toca para abrir ruleta" onclick="openValueDial(this,'weight')">
+      <button type="button" class="stepper-val stepper-val-w${wVal===0?' is-zero':''}" aria-label="Peso serie ${idx}: ${fmtWeight(wVal)} kg. Toca para abrir ruleta" onclick="toggleInlineDial(this,'weight')">
         <span class="stepper-val-num">${fmtWeight(wVal)}</span>
         <span class="stepper-val-hint hidden"></span>
       </button>
@@ -1595,7 +1602,7 @@ function addSetRow(w=0, r=10, checked=false, opts={}){
     </div>
     <div class="stepper">
       <button type="button" class="step-btn" aria-label="Restar repeticiones" onclick="stepSetRow(this,'reps',-1)">-</button>
-      <button type="button" class="stepper-val stepper-val-r${rVal===0?' is-zero':''}" aria-label="Repeticiones serie ${idx}: ${rVal}. Toca para abrir ruleta" onclick="openValueDial(this,'reps')">
+      <button type="button" class="stepper-val stepper-val-r${rVal===0?' is-zero':''}" aria-label="Repeticiones serie ${idx}: ${rVal}. Toca para abrir ruleta" onclick="toggleInlineDial(this,'reps')">
         <span class="stepper-val-num">${rVal}</span>
       </button>
       <input type="hidden" class="set-r-inp" value="${rVal}">
@@ -1607,12 +1614,18 @@ function addSetRow(w=0, r=10, checked=false, opts={}){
   cont.appendChild(div);
   refreshSetRowHints();
   calcLiveVolume();
+  if(typeof refreshInlineDialMeta === 'function') refreshInlineDialMeta();
 }
 
 function removeSetRow(btn){
   const cont = document.getElementById('sets-container');
-  if(cont.children.length <= 1) return;
-  btn.parentElement.remove();
+  const rows = cont.querySelectorAll('.set-row');
+  if(rows.length <= 1) return;
+  const row = btn.closest('.set-row');
+  if(typeof closeInlineDial === 'function' && inlineDial.open && inlineDial.row === row){
+    closeInlineDial();
+  }
+  if(row) row.remove();
   renumberSets();
   calcLiveVolume();
 }
@@ -1621,7 +1634,12 @@ function toggleSet(btn){
   const row = btn.parentElement;
   const active = btn.classList.toggle('active');
   row.classList.toggle('completed', active);
-  if(active) startTimer(cfg.rest);
+  if(active){
+    if(typeof closeInlineDial === 'function' && inlineDial.open && inlineDial.row === row){
+      closeInlineDial();
+    }
+    startTimer(cfg.rest);
+  }
   calcLiveVolume();
 }
 
@@ -1637,18 +1655,16 @@ function calcLiveVolume(){
   document.getElementById('det-vol').textContent = Math.round(vol) + ' kg';
 }
 
-/* CONTROLADOR DE RULETA TÁCTIL */
-let ignoreNextDetailPop = false;
-let dialHoldDelayTimer = null;
-let dialHoldIntervalTimer = null;
-let dialControlsBound = false;
+/* CONTROLADOR DE RULETA TÁCTIL INTEGRADA (INLINE LIVE) */
+let inlineDialControlsBound = false;
 
-const dialState = {
+const inlineDial = {
   open: false,
   row: null,
+  trigger: null,
   mode: 'weight',
   value: 0,
-  origVal: 0,
+  revertVal: 0,
   step: 2.5,
   tickW: 22,
   maxVal: 300,
@@ -1658,18 +1674,10 @@ const dialState = {
   lastVibeMs: 0,
   scrollRaf: null,
   ignoreScrollUntil: 0,
-  prevInfo: null,
-  inheritReason: '',
-  prVal: 0,
   manualOpen: false
 };
 
-function clearDialHoldTimers(){
-  if(dialHoldDelayTimer){ clearTimeout(dialHoldDelayTimer); dialHoldDelayTimer = null; }
-  if(dialHoldIntervalTimer){ clearInterval(dialHoldIntervalTimer); dialHoldIntervalTimer = null; }
-}
-
-function getDialStepConfig(mode, step, val){
+function getInlineStepConfig(mode, step, val){
   if(mode === 'reps'){
     const maxVal = Math.max(50, Math.ceil((Number(val) || 0) / 10) * 10 + 20);
     return { tickW: 24, maxVal, majorEvery: 5, medEvery: 1 };
@@ -1702,108 +1710,80 @@ function snapValueToStep(val, step, mode){
   return round1(Math.round(v / step) * step);
 }
 
-function ensureDialRangeForValue(targetVal){
-  if(targetVal <= dialState.maxVal) return false;
-  buildDialTrack(targetVal);
-  return true;
-}
-
 function formatDialVal(val, mode){
   return mode === 'weight' ? fmtWeight(val) : String(Math.round(Number(val) || 0));
 }
 
-function updateDialReadoutAndButtons(){
-  const valEl = document.getElementById('dial-val-display');
-  const unitEl = document.getElementById('dial-unit-display');
-  const applyBtn = document.getElementById('dial-apply-btn');
-  const secBtn = document.getElementById('dial-secondary-btn');
-  const track = document.getElementById('dial-track');
-  const valText = formatDialVal(dialState.value, dialState.mode);
-  const unitText = dialState.mode === 'weight' ? 'kg' : 'reps';
-
-  if(valEl) valEl.textContent = valText;
-  if(unitEl) unitEl.textContent = unitText;
-  if(applyBtn) applyBtn.textContent = `✓ Aplicar (${valText} ${unitText})`;
-
-  if(track){
-    track.setAttribute('aria-valuemin', '0');
-    track.setAttribute('aria-valuemax', String(dialState.maxVal));
-    track.setAttribute('aria-valuenow', String(dialState.value));
-  }
-
-  const rows = [...document.querySelectorAll('#sets-container .set-row')];
-  const idx = rows.indexOf(dialState.row);
-  if(secBtn){
-    if(idx >= 0 && idx < rows.length - 1){
-      secBtn.textContent = `Aplicar → S${idx + 2}`;
-      secBtn.dataset.action = 'next';
-    } else {
-      secBtn.textContent = 'Cancelar';
-      secBtn.dataset.action = 'cancel';
-    }
-  }
-}
-
-function updateDialActiveTick(idx){
-  if(dialState.activeIdx === idx && dialState.ticks[idx]?.classList.contains('is-active')) return;
-  const prevTick = dialState.ticks[dialState.activeIdx];
+function updateInlineActiveTick(idx){
+  if(inlineDial.activeIdx === idx && inlineDial.ticks[idx]?.classList.contains('is-active')) return;
+  const prevTick = inlineDial.ticks[inlineDial.activeIdx];
   if(prevTick) prevTick.classList.remove('is-active');
-  const nextTick = dialState.ticks[idx];
+  const nextTick = inlineDial.ticks[idx];
   if(nextTick) nextTick.classList.add('is-active');
-  dialState.activeIdx = idx;
+  inlineDial.activeIdx = idx;
 }
 
-function scrollDialToIndex(idx, smooth = false){
-  const track = document.getElementById('dial-track');
+function updateInlineTrackAria(){
+  const track = document.getElementById('idial-track');
   if(!track) return;
-  const clamped = Math.max(0, Math.min(dialState.maxIdx, idx));
-  const left = clamped * dialState.tickW;
-  dialState.ignoreScrollUntil = performance.now() + (smooth ? 260 : 120);
+  track.setAttribute('aria-valuemin', '0');
+  track.setAttribute('aria-valuemax', String(inlineDial.maxVal));
+  track.setAttribute('aria-valuenow', String(inlineDial.value));
+}
+
+function scrollInlineDialToIndex(idx, smooth = false){
+  const track = document.getElementById('idial-track');
+  if(!track) return;
+  const clamped = Math.max(0, Math.min(inlineDial.maxIdx, idx));
+  const left = clamped * inlineDial.tickW;
+  inlineDial.ignoreScrollUntil = performance.now() + (smooth ? 260 : 120);
   if(smooth && typeof track.scrollTo === 'function'){
     track.scrollTo({ left, behavior: 'smooth' });
   } else {
     track.scrollLeft = left;
   }
-  updateDialActiveTick(clamped);
+  updateInlineActiveTick(clamped);
+  updateInlineTrackAria();
 }
 
-function buildDialTrack(focusVal){
-  const track = document.getElementById('dial-track');
+function buildInlineDialTrack(focusVal){
+  const track = document.getElementById('idial-track');
   if(!track) return;
-  const val = focusVal !== undefined ? focusVal : dialState.value;
-  const cfgDial = getDialStepConfig(dialState.mode, dialState.step, val);
-  dialState.tickW = cfgDial.tickW;
-  dialState.maxVal = cfgDial.maxVal;
-  dialState.maxIdx = Math.round(cfgDial.maxVal / dialState.step);
+  const val = focusVal !== undefined ? focusVal : inlineDial.value;
+  const cfgDial = getInlineStepConfig(inlineDial.mode, inlineDial.step, val);
+  inlineDial.tickW = cfgDial.tickW;
+  inlineDial.maxVal = cfgDial.maxVal;
+  inlineDial.maxIdx = Math.round(cfgDial.maxVal / inlineDial.step);
   track.style.setProperty('--tick-w', cfgDial.tickW + 'px');
 
   const frag = document.createDocumentFragment();
   const leftSpacer = document.createElement('div');
-  leftSpacer.className = 'dial-spacer';
+  leftSpacer.className = 'idial-spacer';
   frag.appendChild(leftSpacer);
 
   const ticks = [];
-  for(let i = 0; i <= dialState.maxIdx; i++){
-    const v = dialState.mode === 'weight' ? round1(i * dialState.step) : i;
+  for(let i = 0; i <= inlineDial.maxIdx; i++){
+    const v = inlineDial.mode === 'weight' ? round1(i * inlineDial.step) : i;
     const isMajor = isMultipleOf(v, cfgDial.majorEvery);
     const isMed = !isMajor && isMultipleOf(v, cfgDial.medEvery);
     const tick = document.createElement('div');
-    tick.className = 'dial-tick' + (isMajor ? ' is-major' : (isMed ? ' is-med' : ''));
+    tick.className = 'idial-tick' + (isMajor ? ' is-major' : (isMed ? ' is-med' : ''));
     tick.dataset.idx = String(i);
     if(isMajor){
       const lbl = document.createElement('span');
-      lbl.className = 'dial-tick-lbl';
-      lbl.textContent = formatDialVal(v, dialState.mode);
+      lbl.className = 'idial-tick-lbl';
+      lbl.textContent = formatDialVal(v, inlineDial.mode);
       tick.appendChild(lbl);
     }
     const bar = document.createElement('span');
-    bar.className = 'dial-tick-bar';
+    bar.className = 'idial-tick-bar';
     tick.appendChild(bar);
     tick.addEventListener('click', () => {
-      closeDialManualInput(false);
-      dialState.value = v;
-      updateDialReadoutAndButtons();
-      scrollDialToIndex(i, true);
+      if(!inlineDial.open || !inlineDial.row) return;
+      hideInlineManualRow();
+      inlineDial.value = v;
+      setRowValue(inlineDial.row, inlineDial.mode, v, { touched: true });
+      scrollInlineDialToIndex(i, true);
       emitDialHaptic(6);
     });
     ticks.push(tick);
@@ -1811,376 +1791,335 @@ function buildDialTrack(focusVal){
   }
 
   const rightSpacer = document.createElement('div');
-  rightSpacer.className = 'dial-spacer';
+  rightSpacer.className = 'idial-spacer';
   frag.appendChild(rightSpacer);
 
   track.innerHTML = '';
   track.appendChild(frag);
-  dialState.ticks = ticks;
+  inlineDial.ticks = ticks;
 
-  const targetIdx = Math.max(0, Math.min(dialState.maxIdx, Math.round(val / dialState.step)));
-  dialState.activeIdx = targetIdx;
+  const targetIdx = Math.max(0, Math.min(inlineDial.maxIdx, Math.round(val / inlineDial.step)));
+  inlineDial.activeIdx = targetIdx;
   requestAnimationFrame(() => {
-    scrollDialToIndex(targetIdx, false);
+    scrollInlineDialToIndex(targetIdx, false);
   });
 }
 
-function setDialValue(newVal, { smooth = true } = {}){
-  const clamped = Math.max(0, dialState.mode === 'weight' ? round1(newVal) : Math.round(Number(newVal) || 0));
-  if(dialState.mode === 'weight' && !isMultipleOf(clamped, dialState.step)){
-    dialState.step = Number.isInteger(clamped) ? 1 : 0.5;
-    updateDialStepPills();
-    dialState.value = clamped;
-    buildDialTrack(clamped);
-    updateDialReadoutAndButtons();
-    return;
-  }
-  dialState.value = clamped;
-  if(ensureDialRangeForValue(clamped)){
-    updateDialReadoutAndButtons();
-    return;
-  }
-  const idx = Math.max(0, Math.min(dialState.maxIdx, Math.round(clamped / dialState.step)));
-  updateDialReadoutAndButtons();
-  scrollDialToIndex(idx, smooth);
-}
-
-function nudgeDial(dir){
-  closeDialManualInput(false);
-  const delta = dir * dialState.step;
-  const next = Math.max(0, dialState.mode === 'weight' ? round1(dialState.value + delta) : Math.round(dialState.value + delta));
-  if(next === dialState.value && dir < 0) return;
-  dialState.value = next;
-  if(ensureDialRangeForValue(next)){
-    updateDialReadoutAndButtons();
-    emitDialHaptic(6);
-    return;
-  }
-  const idx = Math.max(0, Math.min(dialState.maxIdx, Math.round(next / dialState.step)));
-  updateDialReadoutAndButtons();
-  scrollDialToIndex(idx, true);
-  emitDialHaptic(6);
-}
-
-function updateDialStepPills(){
-  const stepsRow = document.getElementById('dial-steps-row');
-  if(!stepsRow) return;
-  stepsRow.classList.toggle('hidden', dialState.mode !== 'weight');
-  stepsRow.querySelectorAll('.dial-step-pill').forEach(btn => {
+function updateInlineStepBtns(){
+  const stepsWrap = document.getElementById('idial-steps');
+  if(!stepsWrap) return;
+  stepsWrap.classList.toggle('hidden', inlineDial.mode !== 'weight');
+  stepsWrap.querySelectorAll('.idial-step-btn').forEach(btn => {
     const s = Number(btn.dataset.step);
-    btn.classList.toggle('active', Math.abs(s - dialState.step) < 1e-4);
+    btn.classList.toggle('active', Math.abs(s - inlineDial.step) < 1e-4);
   });
 }
 
-function renderDialChips(){
-  const quickRow = document.getElementById('dial-quick-row');
-  const ctxRow = document.getElementById('dial-context-row');
-  if(quickRow){
-    quickRow.innerHTML = '';
-    if(dialState.mode === 'weight'){
-      [-10, -5, 5, 10].forEach(delta => {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'dial-chip';
-        b.textContent = (delta > 0 ? '+' : '') + delta;
-        b.addEventListener('click', () => {
-          closeDialManualInput(false);
-          setDialValue(Math.max(0, round1(dialState.value + delta)), { smooth: true });
-          emitDialHaptic(8);
-        });
-        quickRow.appendChild(b);
-      });
-    } else {
-      [6, 8, 10, 12, 15, 20].forEach(reps => {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'dial-chip';
-        b.textContent = String(reps);
-        b.addEventListener('click', () => {
-          closeDialManualInput(false);
-          setDialValue(reps, { smooth: true });
-          emitDialHaptic(8);
-        });
-        quickRow.appendChild(b);
-      });
-    }
+function syncInlineDialToValue(newVal, smooth = true){
+  if(!inlineDial.open) return;
+  const clamped = Math.max(0, inlineDial.mode === 'weight' ? round1(newVal) : Math.round(Number(newVal) || 0));
+  if(inlineDial.mode === 'weight' && !isMultipleOf(clamped, inlineDial.step)){
+    inlineDial.step = Number.isInteger(clamped) ? 1 : 0.5;
+    updateInlineStepBtns();
+    inlineDial.value = clamped;
+    buildInlineDialTrack(clamped);
+    return;
   }
+  inlineDial.value = clamped;
+  if(clamped > inlineDial.maxVal){
+    buildInlineDialTrack(clamped);
+    return;
+  }
+  const idx = Math.max(0, Math.min(inlineDial.maxIdx, Math.round(clamped / inlineDial.step)));
+  scrollInlineDialToIndex(idx, smooth);
+}
 
-  if(ctxRow){
-    ctxRow.innerHTML = '';
-    const rows = [...document.querySelectorAll('#sets-container .set-row')];
-    const rowIdx = rows.indexOf(dialState.row);
-    const chips = [];
+function applyInlineValueLive(newVal, { smooth = true, haptic = 8 } = {}){
+  if(!inlineDial.open || !inlineDial.row) return;
+  const clamped = Math.max(0, inlineDial.mode === 'weight' ? round1(newVal) : Math.round(Number(newVal) || 0));
+  setRowValue(inlineDial.row, inlineDial.mode, clamped, { touched: true });
+  syncInlineDialToValue(clamped, smooth);
+  if(haptic) emitDialHaptic(haptic);
+}
 
-    if(dialState.prevInfo){
-      const val = dialState.mode === 'weight' ? dialState.prevInfo.weight : dialState.prevInfo.reps;
-      const unit = dialState.mode === 'weight' ? ' kg' : '';
-      chips.push({
-        label: `= S${dialState.prevInfo.setNum} (${formatDialVal(val, dialState.mode)}${unit})`,
-        cls: 'dial-chip is-ctx',
-        onClick: () => {
-          closeDialManualInput(false);
-          setDialValue(val, { smooth: true });
-          emitDialHaptic(8);
-        }
-      });
-    }
+function refreshInlineDialMeta(){
+  if(!inlineDial.open || !inlineDial.row) return;
+  const rows = [...document.querySelectorAll('#sets-container .set-row')];
+  const rowIdx = rows.indexOf(inlineDial.row);
+  if(rowIdx < 0){
+    closeInlineDial();
+    return;
+  }
+  const labelEl = document.getElementById('idial-label');
+  if(labelEl) labelEl.textContent = `S${rowIdx + 1} · ${inlineDial.mode === 'weight' ? 'Peso' : 'Reps'}`;
+  renderInlineQuickChips();
+}
 
-    if(dialState.origVal > 0 && dialState.origVal !== (dialState.prevInfo ? (dialState.mode === 'weight' ? dialState.prevInfo.weight : dialState.prevInfo.reps) : -1)){
-      const unit = dialState.mode === 'weight' ? ' kg' : '';
-      chips.push({
-        label: `Original (${formatDialVal(dialState.origVal, dialState.mode)}${unit})`,
-        cls: 'dial-chip is-ctx',
-        onClick: () => {
-          closeDialManualInput(false);
-          setDialValue(dialState.origVal, { smooth: true });
-          emitDialHaptic(8);
-        }
-      });
-    }
+function renderInlineQuickChips(){
+  const quickRow = document.getElementById('idial-quick-row');
+  if(!quickRow) return;
+  quickRow.innerHTML = '';
 
-    if(dialState.mode === 'weight' && dialState.prVal > 0){
-      chips.push({
-        label: `PR (${fmtWeight(dialState.prVal)} kg)`,
-        cls: 'dial-chip is-pr',
-        onClick: () => {
-          closeDialManualInput(false);
-          setDialValue(dialState.prVal, { smooth: true });
-          emitDialHaptic(8);
-        }
-      });
-    }
+  const rows = [...document.querySelectorAll('#sets-container .set-row')];
+  const rowIdx = rows.indexOf(inlineDial.row);
 
-    if(rowIdx >= 0 && rowIdx < rows.length - 1){
-      chips.push({
-        label: `↓ Copiar a S${rowIdx + 1}–S${rows.length}`,
-        cls: 'dial-chip is-copy',
-        onClick: applyDialToRemaining
-      });
-    }
-
-    ctxRow.classList.toggle('hidden', chips.length === 0);
-    chips.forEach(c => {
+  if(inlineDial.mode === 'weight'){
+    [-10, -5, 5, 10].forEach(delta => {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = c.cls;
-      b.textContent = c.label;
-      b.addEventListener('click', c.onClick);
-      ctxRow.appendChild(b);
+      b.className = 'idial-chip';
+      b.textContent = (delta > 0 ? '+' : '') + delta;
+      b.addEventListener('click', () => {
+        hideInlineManualRow();
+        applyInlineValueLive(Math.max(0, round1(inlineDial.value + delta)));
+      });
+      quickRow.appendChild(b);
     });
+
+    if(inlineDial.revertVal > 0 && inlineDial.revertVal !== inlineDial.value){
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'idial-chip is-ctx';
+      b.textContent = `Ant: ${fmtWeight(inlineDial.revertVal)}`;
+      b.addEventListener('click', () => {
+        hideInlineManualRow();
+        applyInlineValueLive(inlineDial.revertVal);
+      });
+      quickRow.appendChild(b);
+    }
+
+    const prVal = getCurrentExPR();
+    if(prVal > 0){
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'idial-chip is-pr';
+      b.textContent = `PR ${fmtWeight(prVal)}`;
+      b.addEventListener('click', () => {
+        hideInlineManualRow();
+        applyInlineValueLive(prVal);
+      });
+      quickRow.appendChild(b);
+    }
+  } else {
+    [6, 8, 10, 12, 15, 20].forEach(reps => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'idial-chip';
+      b.textContent = String(reps);
+      b.addEventListener('click', () => {
+        hideInlineManualRow();
+        applyInlineValueLive(reps);
+      });
+      quickRow.appendChild(b);
+    });
+  }
+
+  if(rowIdx >= 0 && rowIdx < rows.length - 1){
+    const copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.className = 'idial-chip is-copy';
+    copyBtn.textContent = `↓ S${rowIdx + 2}–S${rows.length}`;
+    copyBtn.title = `Copiar este valor a las series ${rowIdx + 2}–${rows.length}`;
+    copyBtn.addEventListener('click', copyInlineDialDown);
+    quickRow.appendChild(copyBtn);
   }
 }
 
-function setDialStep(step){
-  if(dialState.mode !== 'weight') return;
+function copyInlineDialDown(){
+  if(!inlineDial.open || !inlineDial.row) return;
+  const rows = [...document.querySelectorAll('#sets-container .set-row')];
+  const idx = rows.indexOf(inlineDial.row);
+  if(idx < 0 || idx >= rows.length - 1) return;
+  const val = inlineDial.value;
+  for(let i = idx + 1; i < rows.length; i++){
+    setRowValue(rows[i], inlineDial.mode, val, { touched: true });
+  }
+  const unitText = inlineDial.mode === 'weight' ? ' kg' : ' reps';
+  showToast(`${formatDialVal(val, inlineDial.mode)}${unitText} copiado a S${idx + 2}–S${rows.length} ✓`);
+  emitDialHaptic(12);
+  closeInlineDial();
+}
+
+function setInlineDialStep(step){
+  if(!inlineDial.open || inlineDial.mode !== 'weight') return;
   const s = Number(step);
   if(!VALID_WEIGHT_STEPS.includes(s)) return;
-  closeDialManualInput(false);
-  dialState.step = s;
+  hideInlineManualRow();
+  inlineDial.step = s;
   if(!cfg) cfg = { rest: 90 };
   cfg.weightStep = s;
   try{ localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); }catch(e){}
-  dialState.value = snapValueToStep(dialState.value, s, 'weight');
-  updateDialStepPills();
-  buildDialTrack(dialState.value);
-  updateDialReadoutAndButtons();
+  const snapped = snapValueToStep(inlineDial.value, s, 'weight');
+  inlineDial.value = snapped;
+  if(inlineDial.row) setRowValue(inlineDial.row, 'weight', snapped, { touched: true });
+  updateInlineStepBtns();
+  buildInlineDialTrack(snapped);
   emitDialHaptic(8);
 }
 
-function openDialManualInput(){
-  const btn = document.getElementById('dial-readout-btn');
-  const inp = document.getElementById('dial-manual-inp');
-  if(!btn || !inp) return;
-  dialState.manualOpen = true;
-  inp.setAttribute('step', dialState.mode === 'weight' ? '0.5' : '1');
-  inp.setAttribute('inputmode', dialState.mode === 'weight' ? 'decimal' : 'numeric');
-  inp.value = formatDialVal(dialState.value, dialState.mode);
-  btn.classList.add('hidden');
-  inp.classList.remove('hidden');
+function hideInlineManualRow(){
+  const rowEl = document.getElementById('idial-manual-row');
+  if(rowEl) rowEl.classList.add('hidden');
+  inlineDial.manualOpen = false;
+}
+
+function toggleInlineManualInput(){
+  const rowEl = document.getElementById('idial-manual-row');
+  const inp = document.getElementById('idial-manual-inp');
+  if(!rowEl || !inp || !inlineDial.open) return;
+  if(inlineDial.manualOpen){
+    hideInlineManualRow();
+    return;
+  }
+  inlineDial.manualOpen = true;
+  inp.setAttribute('step', inlineDial.mode === 'weight' ? '0.5' : '1');
+  inp.setAttribute('inputmode', inlineDial.mode === 'weight' ? 'decimal' : 'numeric');
+  inp.value = formatDialVal(inlineDial.value, inlineDial.mode);
+  rowEl.classList.remove('hidden');
   inp.focus();
   try{ inp.select(); }catch(e){}
 }
 
-function closeDialManualInput(commit = true){
-  const btn = document.getElementById('dial-readout-btn');
-  const inp = document.getElementById('dial-manual-inp');
-  if(!btn || !inp || !dialState.manualOpen) return;
-  dialState.manualOpen = false;
-  if(commit){
-    const raw = String(inp.value || '').replace(',', '.');
-    const parsed = parseFloat(raw);
-    if(Number.isFinite(parsed) && parsed >= 0){
-      setDialValue(parsed, { smooth: false });
-    }
+function commitInlineManualInput(){
+  const inp = document.getElementById('idial-manual-inp');
+  if(!inp || !inlineDial.open) return;
+  const raw = String(inp.value || '').replace(',', '.');
+  const parsed = parseFloat(raw);
+  hideInlineManualRow();
+  if(Number.isFinite(parsed) && parsed >= 0){
+    applyInlineValueLive(parsed, { smooth: false, haptic: 8 });
   }
-  inp.classList.add('hidden');
-  btn.classList.remove('hidden');
 }
 
-function openValueDial(triggerEl, mode){
+function clearInlineDialHighlights(){
+  document.querySelectorAll('#sets-container .set-row.dial-active').forEach(el => el.classList.remove('dial-active'));
+  document.querySelectorAll('#sets-container .stepper-val.is-dial-open').forEach(el => el.classList.remove('is-dial-open'));
+}
+
+function closeInlineDial(){
+  hideInlineManualRow();
+  clearInlineDialHighlights();
+  const panel = document.getElementById('inline-dial-panel');
+  const host = document.getElementById('inline-dial-host');
+  if(panel && host && panel.parentElement !== host){
+    host.appendChild(panel);
+  }
+  inlineDial.open = false;
+  inlineDial.row = null;
+  inlineDial.trigger = null;
+  inlineDial.revertVal = 0;
+}
+
+function toggleInlineDial(triggerEl, mode){
   const row = triggerEl?.closest('.set-row');
-  if(!row) return;
+  const panel = document.getElementById('inline-dial-panel');
+  if(!row || !panel) return;
+  const dialMode = mode === 'reps' ? 'reps' : 'weight';
+
+  if(inlineDial.open && inlineDial.row === row && inlineDial.mode === dialMode){
+    closeInlineDial();
+    return;
+  }
+
+  hideInlineManualRow();
+  clearInlineDialHighlights();
+
   const rows = [...document.querySelectorAll('#sets-container .set-row')];
   const rowIdx = rows.indexOf(row);
   if(rowIdx < 0) return;
 
-  closeDialManualInput(false);
-  clearDialHoldTimers();
-
-  const dialMode = mode === 'reps' ? 'reps' : 'weight';
-  const cur = dialMode === 'weight'
-    ? (parseFloat(row.querySelector('.set-w-inp')?.value) || 0)
-    : (parseInt(row.querySelector('.set-r-inp')?.value, 10) || 0);
-
-  let startVal = cur;
-  let inheritReason = '';
-  let prevInfo = null;
+  let startVal = 0;
+  let badgeText = '';
+  let revertVal = 0;
   let step = 1;
 
   if(dialMode === 'weight'){
-    prevInfo = getNearestPrevRowWeight(row);
+    const cur = parseFloat(row.querySelector('.set-w-inp')?.value) || 0;
+    const prev = getNearestPrevRowWeight(row);
     const touched = row.dataset.weightTouched === '1';
-    if(cur === 0 && prevInfo && prevInfo.weight > 0){
-      startVal = prevInfo.weight;
-      inheritReason = `↑ Desde Serie ${prevInfo.setNum} (${fmtWeight(prevInfo.weight)} kg)`;
-    } else if(!touched && prevInfo && prevInfo.row.dataset.weightTouched === '1' && prevInfo.weight > 0 && row.dataset.weightSeed === prevInfo.row.dataset.weightSeed && prevInfo.weight !== cur){
-      startVal = prevInfo.weight;
-      inheritReason = `↑ Desde Serie ${prevInfo.setNum} (${fmtWeight(prevInfo.weight)} kg)`;
+    if(cur === 0 && prev && prev.weight > 0){
+      startVal = prev.weight;
+      badgeText = `↑ Desde S${prev.setNum}`;
+      setRowValue(row, 'weight', startVal, { touched: true });
+    } else if(!touched && prev && prev.row.dataset.weightTouched === '1' && prev.weight > 0 && row.dataset.weightSeed === prev.row.dataset.weightSeed && prev.weight !== cur){
+      revertVal = round1(cur);
+      startVal = prev.weight;
+      badgeText = `↑ Desde S${prev.setNum}`;
+      setRowValue(row, 'weight', startVal, { touched: true });
+    } else {
+      startVal = round1(cur);
     }
     step = getPreferredWeightStep();
     if(!isMultipleOf(startVal, step)){
       step = Number.isInteger(round1(startVal)) ? 1 : 0.5;
     }
   } else {
-    prevInfo = getNearestPrevRowReps(row);
-    if(cur === 0 && prevInfo && prevInfo.reps > 0){
-      startVal = prevInfo.reps;
-      inheritReason = `↑ Desde Serie ${prevInfo.setNum} (${prevInfo.reps} reps)`;
+    const cur = parseInt(row.querySelector('.set-r-inp')?.value, 10) || 0;
+    const prevReps = getNearestPrevRowReps(row);
+    if(cur === 0 && prevReps && prevReps.reps > 0){
+      startVal = prevReps.reps;
+      badgeText = `↑ Desde S${prevReps.setNum}`;
+      setRowValue(row, 'reps', startVal, { touched: true });
+    } else {
+      startVal = cur;
     }
     step = 1;
   }
 
-  dialState.open = true;
-  dialState.row = row;
-  dialState.mode = dialMode;
-  dialState.value = dialMode === 'weight' ? round1(startVal) : Math.round(startVal);
-  dialState.origVal = dialMode === 'weight' ? round1(cur) : Math.round(cur);
-  dialState.step = step;
-  dialState.prevInfo = prevInfo;
-  dialState.inheritReason = inheritReason;
-  dialState.prVal = dialMode === 'weight' ? getCurrentExPR() : 0;
+  inlineDial.open = true;
+  inlineDial.row = row;
+  inlineDial.trigger = triggerEl;
+  inlineDial.mode = dialMode;
+  inlineDial.value = dialMode === 'weight' ? round1(startVal) : Math.round(startVal);
+  inlineDial.revertVal = revertVal;
+  inlineDial.step = step;
 
-  const titleEl = document.getElementById('dial-title');
-  const originEl = document.getElementById('dial-origin-badge');
-  const decBtn = document.getElementById('dial-dec-btn');
-  const incBtn = document.getElementById('dial-inc-btn');
-  if(titleEl) titleEl.textContent = `Serie ${rowIdx + 1} · ${dialMode === 'weight' ? 'Peso' : 'Repeticiones'}`;
-  if(originEl){
-    originEl.textContent = inheritReason;
-    originEl.classList.toggle('hidden', !inheritReason);
-  }
-  if(decBtn) decBtn.setAttribute('aria-label', dialMode === 'weight' ? 'Disminuir peso' : 'Disminuir repeticiones');
-  if(incBtn) incBtn.setAttribute('aria-label', dialMode === 'weight' ? 'Aumentar peso' : 'Aumentar repeticiones');
+  row.classList.add('dial-active');
+  triggerEl.classList.add('is-dial-open');
+  row.insertAdjacentElement('afterend', panel);
 
-  updateDialStepPills();
-  renderDialChips();
-  updateDialReadoutAndButtons();
-
-  const modal = document.getElementById('value-dial-modal');
-  if(modal) modal.classList.remove('hidden');
-
-  if(!history.state || history.state.gymView !== 'valuedial'){
-    pushOrReplaceHistory({ gymView: 'valuedial', exId: currentEx?.id || '' }, true);
+  const labelEl = document.getElementById('idial-label');
+  const badgeEl = document.getElementById('idial-badge');
+  if(labelEl) labelEl.textContent = `S${rowIdx + 1} · ${dialMode === 'weight' ? 'Peso' : 'Reps'}`;
+  if(badgeEl){
+    badgeEl.textContent = badgeText;
+    badgeEl.classList.toggle('hidden', !badgeText);
   }
 
-  buildDialTrack(dialState.value);
+  updateInlineStepBtns();
+  renderInlineQuickChips();
+  buildInlineDialTrack(inlineDial.value);
+
+  requestAnimationFrame(() => {
+    try{ panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }catch(e){}
+  });
 }
 
-function handleDialSecondaryAction(){
-  const secBtn = document.getElementById('dial-secondary-btn');
-  if(secBtn && secBtn.dataset.action === 'next'){
-    applyValueDial(true);
-  } else {
-    closeValueDial(false);
-  }
-}
-
-function applyValueDial(advanceNext){
-  if(!dialState.open || !dialState.row) return;
-  closeDialManualInput(true);
-  setRowValue(dialState.row, dialState.mode, dialState.value, { touched: true });
-  emitDialHaptic(10);
-
-  if(advanceNext){
-    const rows = [...document.querySelectorAll('#sets-container .set-row')];
-    const idx = rows.indexOf(dialState.row);
-    const nextRow = (idx >= 0 && idx < rows.length - 1) ? rows[idx + 1] : null;
-    if(nextRow){
-      const nextBtn = nextRow.querySelector(dialState.mode === 'weight' ? '.stepper-val-w' : '.stepper-val-r');
-      if(nextBtn){
-        openValueDial(nextBtn, dialState.mode);
-        return;
-      }
-    }
-  }
-  closeValueDial(false);
-}
-
-function applyDialToRemaining(){
-  if(!dialState.open || !dialState.row) return;
-  closeDialManualInput(true);
-  const rows = [...document.querySelectorAll('#sets-container .set-row')];
-  const idx = rows.indexOf(dialState.row);
-  if(idx < 0) return;
-  for(let i = idx; i < rows.length; i++){
-    setRowValue(rows[i], dialState.mode, dialState.value, { touched: true });
-  }
-  const unitText = dialState.mode === 'weight' ? ' kg' : ' reps';
-  showToast(`${formatDialVal(dialState.value, dialState.mode)}${unitText} aplicado a S${idx + 1}–S${rows.length} ✓`);
-  emitDialHaptic(12);
-  closeValueDial(false);
-}
-
-function closeValueDial(fromPop){
-  clearDialHoldTimers();
-  closeDialManualInput(false);
-  const modal = document.getElementById('value-dial-modal');
-  const wasOpen = dialState.open || (modal && !modal.classList.contains('hidden'));
-  dialState.open = false;
-  dialState.row = null;
-  if(modal) modal.classList.add('hidden');
-  if(wasOpen && !fromPop && history.state && history.state.gymView === 'valuedial'){
-    ignoreNextDetailPop = true;
-    history.back();
-  }
-}
-
-function initValueDialControls(){
-  if(dialControlsBound) return;
-  const track = document.getElementById('dial-track');
-  const wrap = document.getElementById('dial-wheel-wrap');
-  const decBtn = document.getElementById('dial-dec-btn');
-  const incBtn = document.getElementById('dial-inc-btn');
-  const manualInp = document.getElementById('dial-manual-inp');
-  if(!track || !wrap || !decBtn || !incBtn || !manualInp) return;
-  dialControlsBound = true;
+function initInlineDialControls(){
+  if(inlineDialControlsBound) return;
+  const track = document.getElementById('idial-track');
+  const wrap = document.getElementById('idial-wheel-wrap');
+  const manualInp = document.getElementById('idial-manual-inp');
+  if(!track || !wrap || !manualInp) return;
+  inlineDialControlsBound = true;
 
   track.addEventListener('scroll', () => {
-    if(!dialState.open) return;
-    if(dialState.scrollRaf) return;
-    dialState.scrollRaf = requestAnimationFrame(() => {
-      dialState.scrollRaf = null;
-      if(!dialState.open || !dialState.tickW) return;
-      const idx = Math.max(0, Math.min(dialState.maxIdx, Math.round(track.scrollLeft / dialState.tickW)));
-      const nextVal = dialState.mode === 'weight' ? round1(idx * dialState.step) : idx;
-      if(performance.now() < dialState.ignoreScrollUntil) return;
-      if(nextVal !== dialState.value || idx !== dialState.activeIdx){
-        dialState.value = nextVal;
-        updateDialActiveTick(idx);
-        updateDialReadoutAndButtons();
+    if(!inlineDial.open) return;
+    if(inlineDial.scrollRaf) return;
+    inlineDial.scrollRaf = requestAnimationFrame(() => {
+      inlineDial.scrollRaf = null;
+      if(!inlineDial.open || !inlineDial.row || !inlineDial.tickW) return;
+      if(performance.now() < inlineDial.ignoreScrollUntil) return;
+      const idx = Math.max(0, Math.min(inlineDial.maxIdx, Math.round(track.scrollLeft / inlineDial.tickW)));
+      const nextVal = inlineDial.mode === 'weight' ? round1(idx * inlineDial.step) : idx;
+      if(nextVal !== inlineDial.value || idx !== inlineDial.activeIdx){
+        inlineDial.value = nextVal;
+        updateInlineActiveTick(idx);
+        updateInlineTrackAria();
+        setRowValue(inlineDial.row, inlineDial.mode, nextVal, { touched: true });
         const now = performance.now();
-        if(now - dialState.lastVibeMs >= 35){
-          dialState.lastVibeMs = now;
+        if(now - inlineDial.lastVibeMs >= 35){
+          inlineDial.lastVibeMs = now;
           emitDialHaptic(6);
         }
       }
@@ -2207,64 +2146,48 @@ function initValueDialControls(){
     if(!isMouseDrag) return;
     isMouseDrag = false;
     track.classList.remove('is-dragging');
-    const idx = Math.max(0, Math.min(dialState.maxIdx, Math.round(track.scrollLeft / dialState.tickW)));
-    dialState.value = dialState.mode === 'weight' ? round1(idx * dialState.step) : idx;
-    updateDialReadoutAndButtons();
-    scrollDialToIndex(idx, true);
+    const idx = Math.max(0, Math.min(inlineDial.maxIdx, Math.round(track.scrollLeft / inlineDial.tickW)));
+    const nextVal = inlineDial.mode === 'weight' ? round1(idx * inlineDial.step) : idx;
+    inlineDial.value = nextVal;
+    if(inlineDial.row) setRowValue(inlineDial.row, inlineDial.mode, nextVal, { touched: true });
+    scrollInlineDialToIndex(idx, true);
   };
   track.addEventListener('pointerup', endMouseDrag);
   track.addEventListener('pointercancel', endMouseDrag);
 
   // Rueda del ratón
   wrap.addEventListener('wheel', (e) => {
-    if(!dialState.open) return;
+    if(!inlineDial.open) return;
     e.preventDefault();
     const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
     if(delta === 0) return;
-    nudgeDial(delta > 0 ? 1 : -1);
+    const dir = delta > 0 ? 1 : -1;
+    applyInlineValueLive(inlineDial.mode === 'weight' ? round1(inlineDial.value + dir * inlineDial.step) : (inlineDial.value + dir), { smooth: true, haptic: 6 });
   }, { passive: false });
 
   // Flechas teclado
   track.addEventListener('keydown', (e) => {
-    if(e.key === 'ArrowLeft'){ e.preventDefault(); nudgeDial(-1); }
-    else if(e.key === 'ArrowRight'){ e.preventDefault(); nudgeDial(1); }
+    if(e.key === 'ArrowLeft'){
+      e.preventDefault();
+      applyInlineValueLive(inlineDial.mode === 'weight' ? round1(inlineDial.value - inlineDial.step) : (inlineDial.value - 1), { smooth: true, haptic: 6 });
+    } else if(e.key === 'ArrowRight'){
+      e.preventDefault();
+      applyInlineValueLive(inlineDial.mode === 'weight' ? round1(inlineDial.value + inlineDial.step) : (inlineDial.value + 1), { smooth: true, haptic: 6 });
+    }
   });
 
-  // Mantener pulsado en - y +
-  const bindHoldButton = (btn, dir) => {
-    const stop = () => clearDialHoldTimers();
-    btn.addEventListener('pointerdown', (e) => {
-      if(e.pointerType === 'mouse' && e.button !== 0) return;
-      e.preventDefault();
-      clearDialHoldTimers();
-      nudgeDial(dir);
-      dialHoldDelayTimer = setTimeout(() => {
-        dialHoldIntervalTimer = setInterval(() => nudgeDial(dir), 90);
-      }, 320);
-    });
-    btn.addEventListener('pointerup', stop);
-    btn.addEventListener('pointerleave', stop);
-    btn.addEventListener('pointercancel', stop);
-    btn.addEventListener('keydown', (e) => {
-      if(e.key === 'Enter' || e.key === ' '){
-        e.preventDefault();
-        nudgeDial(dir);
-      }
-    });
-  };
-  bindHoldButton(decBtn, -1);
-  bindHoldButton(incBtn, 1);
-
   // Entrada manual
-  manualInp.addEventListener('blur', () => closeDialManualInput(true));
+  manualInp.addEventListener('blur', () => {
+    if(inlineDial.manualOpen) commitInlineManualInput();
+  });
   manualInp.addEventListener('keydown', (e) => {
     if(e.key === 'Enter'){
       e.preventDefault();
-      closeDialManualInput(true);
+      commitInlineManualInput();
     } else if(e.key === 'Escape'){
       e.preventDefault();
       e.stopPropagation();
-      closeDialManualInput(false);
+      hideInlineManualRow();
     }
   });
 }
@@ -3602,7 +3525,8 @@ let updateBannerDismissed = false;
 
 function isBusyTraining(){
   if(timerInt) return true;
-  const modals = ['ex-modal', 'plan-modal', 'confirm-modal', 'fs-media-modal', 'value-dial-modal'];
+  if(typeof inlineDial !== 'undefined' && inlineDial.open) return true;
+  const modals = ['ex-modal', 'plan-modal', 'confirm-modal', 'fs-media-modal'];
   return modals.some(id => {
     const el = document.getElementById(id);
     return el && !el.classList.contains('hidden');
@@ -3830,9 +3754,9 @@ async function forceAppUpdate(){
 /* Cierre de modales con tecla Escape */
 document.addEventListener('keydown', (e) => {
   if(e.key !== 'Escape') return;
-  if(!document.getElementById('value-dial-modal')?.classList.contains('hidden')){
-    if(dialState.manualOpen) closeDialManualInput(false);
-    else closeValueDial();
+  if(typeof inlineDial !== 'undefined' && inlineDial.open){
+    if(inlineDial.manualOpen) hideInlineManualRow();
+    else closeInlineDial();
   } else if(!document.getElementById('confirm-modal')?.classList.contains('hidden')){
     closeConfirmModal();
   } else if(!document.getElementById('fs-media-modal').classList.contains('hidden')){
@@ -3845,15 +3769,6 @@ document.addEventListener('keydown', (e) => {
 });
 
 window.addEventListener('popstate', async (e) => {
-  if(ignoreNextDetailPop){
-    ignoreNextDetailPop = false;
-    return;
-  }
-  const dialModal = document.getElementById('value-dial-modal');
-  if(dialModal && !dialModal.classList.contains('hidden')){
-    closeValueDial(true);
-    return;
-  }
   const st = e.state;
   if(!st || !st.gymView || st.gymView === 'home'){
     renderTabDirect('home');
@@ -3889,7 +3804,7 @@ window.addEventListener('popstate', async (e) => {
     pushOrReplaceHistory({gymView:'home'}, false);
   }
   document.getElementById('today-label').textContent = new Date().toLocaleDateString('es-ES',{weekday:'short',day:'numeric',month:'short'}).toUpperCase();
-  initValueDialControls();
+  initInlineDialControls();
   await initMediaDB();
   await hydrateMediaCache();
   timerBarVisible = false;

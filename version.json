@@ -1,5 +1,5 @@
 {
-  "versionCode": 393,
-  "versionName": "3.9.3",
-  "notes": "Ruleta táctil de pesos y repeticiones con inicio automático desde la serie anterior."
+  "versionCode": 394,
+  "versionName": "3.9.4",
+  "notes": "Ruleta táctil integrada en pantalla bajo cada serie con actualización en directo."
 }
