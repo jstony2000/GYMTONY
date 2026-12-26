@@ -1,5 +1,5 @@
 {
-  "versionCode": 397,
-  "versionName": "3.9.7",
-  "notes": "Cabecera limpia en el detalle del ejercicio y panel de pesos y repeticiones más visible y resaltado."
+  "versionCode": 398,
+  "versionName": "3.9.8",
+  "notes": "Pantalla de Inicio limpia sin cabecera superior y con los 3 grupos centrados."
 }

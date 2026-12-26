@@ -48,8 +48,50 @@ button:disabled{opacity:.42;cursor:not-allowed!important;filter:grayscale(.35)}
 .top-pill{background:var(--surface);border:1px solid var(--border);color:#e2e8f0;padding:6px 10px;border-radius:20px;font-size:.78rem;font-weight:800}
 .timer-toggle-pill{cursor:pointer;color:#bfdbfe;border-color:#3b82f6}
 .timer-toggle-pill.running{background:rgba(34,197,94,.22);border-color:#22c55e;color:#86efac}
-body.in-exercise-detail .topbar{display:none}
+body.in-exercise-detail .topbar,
+body.in-home-view .topbar{display:none}
 body.in-exercise-detail #view-detail .nav-head{margin-top:2px}
+body.in-home-view{
+  min-height:100dvh;
+  display:flex;
+  flex-direction:column;
+  padding-top:calc(12px + env(safe-area-inset-top));
+  padding-bottom:calc(78px + env(safe-area-inset-bottom));
+}
+body.in-home-view.timer-visible{
+  padding-bottom:calc(162px + env(safe-area-inset-bottom));
+}
+body.in-home-view main{
+  flex:1;
+  display:flex;
+  flex-direction:column;
+  width:100%;
+}
+body.in-home-view #view-home{
+  flex:1;
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+}
+body.in-home-view .blocks-grid{
+  flex:1;
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  gap:14px;
+  max-height:760px;
+  margin:auto 0;
+  width:100%;
+}
+body.in-home-view .block-card{
+  flex:1 0 auto;
+  min-height:164px;
+  max-height:240px;
+}
+body.in-home-view .block-card img{
+  width:clamp(88px,13.5dvh,114px);
+  height:clamp(88px,13.5dvh,114px);
+}
 
 /* GUÍA INICIAL EN INICIO */
 .onboarding-card{

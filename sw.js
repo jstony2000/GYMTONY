@@ -1,4 +1,4 @@
-const CACHE = 'gymtony-pro-v3.9.7';
+const CACHE = 'gymtony-pro-v3.9.8';
 const MEDIA_CACHE = 'gymtony-media-v1';
 const MAX_MEDIA_ITEMS = 50;
 

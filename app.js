@@ -1,5 +1,5 @@
-const APP_VERSION = 'v3.9.7';
-const APP_VERSION_CODE = 397;
+const APP_VERSION = 'v3.9.8';
+const APP_VERSION_CODE = 398;
 
 /* Seguridad: escapar texto antes de meterlo en innerHTML */
 function esc(v){
@@ -790,7 +790,7 @@ function dismissHomeOnboarding(){
 }
 
 function hideAllViews(){
-  document.body.classList.remove('in-exercise-detail');
+  document.body.classList.remove('in-exercise-detail', 'in-home-view');
   ['view-home','view-today','view-cardio','view-videos','view-list','view-detail','view-progress','view-settings'].forEach(id=>{
     document.getElementById(id).classList.add('hidden');
   });
@@ -809,6 +809,7 @@ function renderTabDirect(tab){
   activeGymView = tab;
 
   if(tab==='home'){
+    document.body.classList.add('in-home-view');
     document.getElementById('view-home').classList.remove('hidden');
     setActiveNav('nav-home');
     renderHomeOnboarding();
@@ -3829,6 +3830,7 @@ window.addEventListener('popstate', async (e) => {
   if(startTab && ['today','cardio','videos','progress','settings'].includes(startTab)){
     renderTabDirect(startTab);
   } else {
+    document.body.classList.add('in-home-view');
     pushOrReplaceHistory({gymView:'home'}, false);
   }
   document.getElementById('today-label').textContent = new Date().toLocaleDateString('es-ES',{weekday:'short',day:'numeric',month:'short'}).toUpperCase();
