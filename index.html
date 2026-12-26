@@ -107,8 +107,17 @@
   </div>
 
   <div class="det-groups-bar" id="det-groups-bar">
-    <div class="det-groups-lbl">Carpetas de Inicio (añadir o quitar de cada grupo):</div>
-    <div class="det-groups-btns" id="det-groups-btns"></div>
+    <button type="button" class="det-groups-toggle" id="det-groups-toggle" aria-expanded="false" aria-controls="det-groups-drawer" onclick="toggleDetailGroupsDrawer()">
+      <span class="det-groups-summary">
+        <span class="det-groups-kicker">Carpeta:</span>
+        <span class="det-groups-pills" id="det-groups-summary-pills"></span>
+      </span>
+      <span class="det-groups-chevron" id="det-groups-chevron">Cambiar ▾</span>
+    </button>
+    <div class="det-groups-drawer hidden" id="det-groups-drawer">
+      <div class="det-groups-lbl">Añadir o quitar de cada carpeta de Inicio:</div>
+      <div class="det-groups-btns" id="det-groups-btns"></div>
+    </div>
   </div>
 
   <div class="stats-strip" id="det-strength-stats">
@@ -332,7 +341,7 @@
   <div class="cfg-card">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px">
       <h3 style="margin:0">Versión instalada</h3>
-      <span id="app-version-badge" style="background:rgba(59,130,246,.2);color:#93c5fd;border:1px solid #3b82f6;padding:4px 10px;border-radius:10px;font-size:.82rem;font-weight:900">v3.9.4</span>
+      <span id="app-version-badge" style="background:rgba(59,130,246,.2);color:#93c5fd;border:1px solid #3b82f6;padding:4px 10px;border-radius:10px;font-size:.82rem;font-weight:900">v3.9.5</span>
     </div>
     <p>La app busca nuevas versiones automáticamente al abrirla. Tus entrenamientos, pesos y GIFs NO se borran.</p>
     <div id="update-status-text" class="update-status-text hidden" role="status" aria-live="polite"></div>

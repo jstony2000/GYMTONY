@@ -1,5 +1,5 @@
-const APP_VERSION = 'v3.9.4';
-const APP_VERSION_CODE = 394;
+const APP_VERSION = 'v3.9.5';
+const APP_VERSION_CODE = 395;
 
 /* Seguridad: escapar texto antes de meterlo en innerHTML */
 function esc(v){
@@ -624,17 +624,42 @@ function assignVideoToGroup(relPath, name, subFolder, targetGrp){
   }
 }
 
+let detailGroupsOpen = false;
+
+function setDetailGroupsDrawer(open){
+  detailGroupsOpen = !!open;
+  const drawer = document.getElementById('det-groups-drawer');
+  const toggle = document.getElementById('det-groups-toggle');
+  const chev = document.getElementById('det-groups-chevron');
+  if(drawer) drawer.classList.toggle('hidden', !detailGroupsOpen);
+  if(toggle) toggle.setAttribute('aria-expanded', detailGroupsOpen ? 'true' : 'false');
+  if(chev) chev.textContent = detailGroupsOpen ? 'Listo ▴' : 'Cambiar ▾';
+}
+
+function toggleDetailGroupsDrawer(){
+  setDetailGroupsDrawer(!detailGroupsOpen);
+}
+
 function renderDetailGroupChips(){
   const box = document.getElementById('det-groups-btns');
-  if(!box || !currentEx) return;
+  const pillsBox = document.getElementById('det-groups-summary-pills');
+  if(!box || !currentEx) return 0;
   const relPath = currentEx.file || '';
   const groups = ['pecho', 'pierna', 'espalda', 'cardio'];
+  const activeGroups = [];
   box.innerHTML = groups.map(g => {
     const active = relPath
       ? exercises.some(e => e.file === relPath && e.cat === g)
       : (currentEx.cat === g);
+    if(active) activeGroups.push(g);
     return `<button type="button" class="det-grp-chip ${active?'active':''}" onclick="toggleDetailExerciseInGroup('${g}')">${active ? GROUP_LABELS[g] + ' ✓' : '+ ' + GROUP_LABELS[g]}</button>`;
   }).join('');
+  if(pillsBox){
+    pillsBox.innerHTML = activeGroups.length
+      ? activeGroups.map(g => `<span class="det-grp-summary-pill">${esc(GROUP_LABELS[g])} ✓</span>`).join('')
+      : '<span class="det-grp-summary-pill is-empty">+ Sin carpeta</span>';
+  }
+  return activeGroups.length;
 }
 
 function toggleDetailExerciseInGroup(targetGrp){
@@ -1098,7 +1123,8 @@ async function openExercise(id, fromPop, fromToday){
   document.getElementById('view-detail').classList.remove('hidden');
   document.getElementById('det-title').textContent = currentEx.name;
   updateDetailPlanBtn();
-  renderDetailGroupChips();
+  const activeGroupsCount = renderDetailGroupChips();
+  setDetailGroupsDrawer(activeGroupsCount === 0);
 
   const detImg = document.getElementById('det-img');
   const detVid = document.getElementById('det-video');
