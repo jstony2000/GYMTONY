@@ -1,5 +1,5 @@
-const APP_VERSION = 'v3.9.5';
-const APP_VERSION_CODE = 395;
+const APP_VERSION = 'v3.9.6';
+const APP_VERSION_CODE = 396;
 
 /* Seguridad: escapar texto antes de meterlo en innerHTML */
 function esc(v){

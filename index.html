@@ -96,12 +96,12 @@
     <button type="button" class="back-btn" onclick="backToList()">← Volver</button>
     <div class="head-title" id="det-title"></div>
     <button type="button" id="det-plan-btn" class="ex-today-btn" onclick="toggleCurrentExInPlan()">+ Hoy</button>
-    <button type="button" class="edit-ex-btn" aria-label="Editar o mover ejercicio" title="Editar o mover ejercicio" onclick="openExModal(currentEx.id)">✎</button>
   </div>
 
   <div class="media-box" role="button" tabindex="0" aria-label="Ampliar vídeo o GIF del ejercicio" onclick="openFullscreenMedia()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openFullscreenMedia()}">
     <img id="det-img" src="" alt="Demostración del ejercicio">
     <video id="det-video" class="hidden" style="width:100%;max-height:240px;object-fit:contain;border-radius:14px;background:#090d16" autoplay loop muted playsinline></video>
+    <button type="button" class="edit-ex-btn" aria-label="Editar o mover ejercicio" title="Editar o mover ejercicio" onclick="event.stopPropagation();openExModal(currentEx.id)" onkeydown="event.stopPropagation()">✎</button>
     <span class="media-zoom-pill">🔍 Toca para ampliar</span>
     <button type="button" class="media-change-pill" onclick="event.stopPropagation();openExModal(currentEx.id)">Cambiar GIF / Mover</button>
   </div>
@@ -341,7 +341,7 @@
   <div class="cfg-card">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px">
       <h3 style="margin:0">Versión instalada</h3>
-      <span id="app-version-badge" style="background:rgba(59,130,246,.2);color:#93c5fd;border:1px solid #3b82f6;padding:4px 10px;border-radius:10px;font-size:.82rem;font-weight:900">v3.9.5</span>
+      <span id="app-version-badge" style="background:rgba(59,130,246,.2);color:#93c5fd;border:1px solid #3b82f6;padding:4px 10px;border-radius:10px;font-size:.82rem;font-weight:900">v3.9.6</span>
     </div>
     <p>La app busca nuevas versiones automáticamente al abrirla. Tus entrenamientos, pesos y GIFs NO se borran.</p>
     <div id="update-status-text" class="update-status-text hidden" role="status" aria-live="polite"></div>
