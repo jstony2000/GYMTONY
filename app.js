@@ -1,5 +1,5 @@
-const APP_VERSION = 'v3.9.6';
-const APP_VERSION_CODE = 396;
+const APP_VERSION = 'v3.9.7';
+const APP_VERSION_CODE = 397;
 
 /* Seguridad: escapar texto antes de meterlo en innerHTML */
 function esc(v){
@@ -790,6 +790,7 @@ function dismissHomeOnboarding(){
 }
 
 function hideAllViews(){
+  document.body.classList.remove('in-exercise-detail');
   ['view-home','view-today','view-cardio','view-videos','view-list','view-detail','view-progress','view-settings'].forEach(id=>{
     document.getElementById(id).classList.add('hidden');
   });
@@ -1119,6 +1120,7 @@ async function openExercise(id, fromPop, fromToday){
 
   hideAllModals();
   hideAllViews();
+  document.body.classList.add('in-exercise-detail');
   activeGymView = 'detail';
   document.getElementById('view-detail').classList.remove('hidden');
   document.getElementById('det-title').textContent = currentEx.name;
@@ -1617,7 +1619,7 @@ function addSetRow(w=0, r=10, checked=false, opts={}){
   div.dataset.weightTouched = (fromToday || (!seeded && wVal > 0)) ? '1' : '0';
   div.innerHTML = `
     <div class="set-num">${idx}</div>
-    <div class="stepper">
+    <div class="stepper stepper-weight">
       <button type="button" class="step-btn" aria-label="Restar peso" onclick="stepSetRow(this,'weight',-1)">-</button>
       <button type="button" class="stepper-val stepper-val-w${wVal===0?' is-zero':''}" aria-label="Peso serie ${idx}: ${fmtWeight(wVal)} kg. Toca para abrir ruleta" onclick="toggleInlineDial(this,'weight')">
         <span class="stepper-val-num">${fmtWeight(wVal)}</span>
@@ -1626,7 +1628,7 @@ function addSetRow(w=0, r=10, checked=false, opts={}){
       <input type="hidden" class="set-w-inp" value="${wVal}">
       <button type="button" class="step-btn" aria-label="Sumar peso" onclick="stepSetRow(this,'weight',1)">+</button>
     </div>
-    <div class="stepper">
+    <div class="stepper stepper-reps">
       <button type="button" class="step-btn" aria-label="Restar repeticiones" onclick="stepSetRow(this,'reps',-1)">-</button>
       <button type="button" class="stepper-val stepper-val-r${rVal===0?' is-zero':''}" aria-label="Repeticiones serie ${idx}: ${rVal}. Toca para abrir ruleta" onclick="toggleInlineDial(this,'reps')">
         <span class="stepper-val-num">${rVal}</span>
